@@ -1,3 +1,5 @@
+![Flock](banner.png)
+
 # Flock
 
 A [Herdr](https://herdr.dev) mod that takes the place of Herdr's Agents pane
