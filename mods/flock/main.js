@@ -29,6 +29,7 @@ import {
   setView,
   view,
   viewMenu,
+  viewMenuHeight,
 } from './menus.js';
 import {
   ago,
@@ -61,7 +62,7 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
-const VIEW_MENU = { height: 610, width: 240 };
+const VIEW_MENU_WIDTH = 240;
 const ROW_MENU = { height: 250, width: 220 };
 const GROUP_MENU = { height: 150, width: 220 };
 
@@ -112,10 +113,11 @@ const toggleStatus = (status) => {
 
 const openViewMenu = () => {
   openOverlay({
+    height: viewMenuHeight(),
     kind: 'popup',
     mod: 'flock',
     props: { menu: 'view' },
-    ...VIEW_MENU,
+    width: VIEW_MENU_WIDTH,
   });
 };
 
