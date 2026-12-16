@@ -201,7 +201,7 @@ describe('arrange', () => {
     assert.equal(never.children.length, 3);
   });
 
-  test('focused and urgent agents are never tucked away', () => {
+  test('urgent agents are never tucked away; the focused one stays put', () => {
     const agents = [
       agent('t1', { focused: true, since: NOW - 5 * HOUR, status: 'idle' }),
       agent('t2', { since: NOW - 5 * HOUR, status: 'blocked' }),
@@ -211,8 +211,14 @@ describe('arrange', () => {
       now: NOW,
       view: { inner: 'none' },
     }).groups;
-    assert.equal(local.tucked.length, 0);
-    assert.equal(local.rows.length, 2);
+    assert.deepEqual(
+      local.tucked.map((r) => r.agent.address),
+      ['t1'],
+    );
+    assert.deepEqual(
+      local.rows.map((r) => r.agent.address),
+      ['t2'],
+    );
   });
 
   test('needs-you first, then the latest change', () => {

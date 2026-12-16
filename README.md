@@ -10,8 +10,9 @@ and keeps many agents on many machines easy to tell apart:
   program or status instead, with or without a second level.
 - **Quiet agents out of the way.** Agents idle for over an hour (or a day, or
   never; your choice) go under one "4 agents idle for over an hour" row at the end of
-  their machine, so spaces where nothing is going on take no room. Idle
-  agents untouched for a day are drawn fainter.
+  their machine, so spaces where nothing is going on take no room. Going to
+  one leaves it where it is. Idle agents untouched for a day are drawn
+  fainter.
 - **What needs you, first.** Rows go by urgency (needs you, done, working,
   idle), then by the latest change; or by last change, name or space order.
   The heading says how many agents need you; click it, or run "Go to the next

@@ -426,11 +426,12 @@ export default class Flock extends View {
       // A search shows every match, tucked away or not, without the toggle.
       const open = Boolean(this.query) || this.opened.has(node.id);
       if (!this.query) out.push(this.tuckRow(ctx, { depth, node, open }));
-      if (open) {
-        out.push(
-          ...node.tucked.flatMap((row) => this.agentRows(ctx, row, depth)),
-        );
-      }
+      // Collapsed, the agent you're on still shows, under the row, so going
+      // to one doesn't move it.
+      const rows = open
+        ? node.tucked
+        : node.tucked.filter((row) => row.agent.focused);
+      out.push(...rows.flatMap((row) => this.agentRows(ctx, row, depth)));
     }
     return out;
   }
@@ -817,7 +818,7 @@ export default class Flock extends View {
     const text = {
       in: "Flock shows this layout's agents. Herdr's own Agents pane can come back at any time.",
       none: 'This layout has no Agents pane for Flock to take over.',
-      out: "Flock can take the place of this layout's Agents pane: agents grouped by machine and space, with filters, search and tucked-away idle agents. On Herdr's own layouts it makes a personal copy first.",
+      out: "Flock can take the place of this layout's Agents pane: agents grouped by machine and space, with filters, search and collapsed idle agents. On Herdr's own layouts it makes a personal copy first.",
     }[where];
     const act = (later) => {
       this.busy = true;
