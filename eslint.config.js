@@ -42,6 +42,10 @@ const config = [
     rules: { 'sonarjs/no-empty-test-file': ['off'] },
   },
   {
+    files: ['mods/flock/main.js'],
+    languageOptions: { globals: { localStorage: 'readonly' } },
+  },
+  {
     files: QUICKJS_FILES,
     rules: {
       'no-restricted-globals': [
