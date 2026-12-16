@@ -15,20 +15,16 @@ export const programIcon = (program, size, color) => {
     : image(program.icon).w(size).h(size).flex_none();
 };
 
-// A status as a small mark: a spinner, "!" (or "Needs you" when there is
-// room), a filled dot for done, a ring for idle.
-// Every compact mark sits centered in the same 14 px box, so marks line up
-// in one column whatever the status.
-const markBox = (mark) =>
-  div().size(14).flex_none().flex().items_center().justify_center().child(mark);
-
-const markOf = (t, status, compact) => {
+// A status as a small mark: a spinner, "!", a filled dot for done, a ring
+// for idle. Each sits centered in the same 14 px box, so marks line up in
+// one column whatever the status.
+const markOf = (t, status) => {
   if (status === 'working') {
     return icon('spinner', 12).text_color(t.working).spin(900);
   }
   if (status === 'blocked') {
-    const mark = div()
-      .flex_none()
+    return div()
+      .size(14)
       .rounded(4)
       .bg(`${t.blocked}26`)
       .text_size(10.5)
@@ -36,29 +32,30 @@ const markOf = (t, status, compact) => {
       .text_color(t.blocked)
       .flex()
       .items_center()
-      .justify_center();
-    return compact
-      ? mark.size(14).child('!')
-      : mark.px(6).h(18).font_semibold().child('Needs you');
+      .justify_center()
+      .child('!');
   }
   return status === 'done'
-    ? div().size(7).flex_none().rounded(4).bg(t.done)
+    ? div().size(7).rounded(4).bg(t.done)
     : div()
         .size(7)
-        .flex_none()
         .rounded(4)
         .border(1.5)
         .border_color(t.idle ?? t.dim);
 };
 
-export const statusMark = (t, status, compact = true) =>
-  compact || status !== 'blocked'
-    ? markBox(markOf(t, status, true))
-    : markOf(t, status, false);
+export const statusMark = (t, status) =>
+  div()
+    .size(14)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .child(markOf(t, status));
 
-// A group's counts at a glance: how many need you, work, or finished.
-// A header's counts: each number, then its mark, so the last mark lines up
-// with the rows' marks below it.
+// A group's counts at a glance: how many need you, work, or finished. Each
+// number comes before its mark, so the last mark lines up with the rows'
+// marks below it.
 const countMark = (t, status, count) =>
   hFlex()
     .gap(3)
