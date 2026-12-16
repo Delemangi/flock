@@ -461,6 +461,8 @@ export default class Flock extends View {
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click((_event, later) => {
+        // A search keeps every group open; a click then changes nothing.
+        if (this.query) return;
         toggle(this.folded, node.id);
         saveSet('folded', this.folded);
         later.notify();
@@ -784,10 +786,13 @@ export default class Flock extends View {
       );
   }
 
-  // Up and Down move the highlight, Escape puts the search box away.
+  // Up and Down move the highlight (shown only with something typed, when
+  // every match is drawn), Escape puts the search box away.
   searchKey(event, later) {
     const last = (this.result?.order.length ?? 0) - 1;
-    switch (event.keystroke) {
+    const keystroke =
+      this.query || event.keystroke === 'escape' ? event.keystroke : null;
+    switch (keystroke) {
       case 'down':
         this.pick = Math.max(0, Math.min(this.pick + 1, last));
         break;
