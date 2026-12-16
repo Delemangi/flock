@@ -28,9 +28,9 @@ const config = [
     rules: {
       // Field names mirror Herdr's API (space_name, pane_name).
       camelcase: ['error', { properties: 'never' }],
-      'import-x/no-unresolved': ['error', { ignore: HERDR_MODULES }],
       // Node 24, which runs the tests, has no Map#getOrInsert.
       'e18e/prefer-get-or-insert': ['off'],
+      'import-x/no-unresolved': ['error', { ignore: HERDR_MODULES }],
       // Herdr's QuickJS runtime and Node 24 have no Temporal.
       'unicorn/prefer-temporal': ['off'],
     },
