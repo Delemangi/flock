@@ -818,7 +818,7 @@ export default class Flock extends View {
     const text = {
       in: "Flock shows this layout's agents. Herdr's own Agents pane can come back at any time.",
       none: 'This layout has no Agents pane for Flock to take over.',
-      out: "Flock can take the place of this layout's Agents pane: agents grouped by machine and space, with filters, search and tucked-away idle agents. On Herdr's own layouts it makes a personal copy first.",
+      out: "Flock can take the place of this layout's Agents pane: agents grouped by machine and space, with filters, search and collapsed idle agents. On Herdr's own layouts it makes a personal copy first.",
     }[where];
     const act = (later) => {
       this.busy = true;
