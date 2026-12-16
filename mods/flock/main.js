@@ -975,14 +975,13 @@ export default class Flock extends View {
       .text_color(t.dim)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(open ? 'Collapse them' : 'Show them')
       .on_click((_event, later) => {
         toggle(this.opened, node.id);
         saveSet('opened', this.opened);
         later.notify();
       })
       .child(icon(open ? 'chevron-down' : 'chevron-right', 11))
-      .child(
-        open ? `Tuck away ${n} ${tuckText(tuck)}` : `${n} ${tuckText(tuck)}`,
-      );
+      .child(`${n} ${n === 1 ? 'agent' : 'agents'} ${tuckText(tuck)}`);
   }
 }

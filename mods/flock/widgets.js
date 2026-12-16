@@ -17,9 +17,14 @@ export const programIcon = (program, size, color) => {
 
 // A status as a small mark: a spinner, "!" (or "Needs you" when there is
 // room), a filled dot for done, a ring for idle.
-export const statusMark = (t, status, compact = true) => {
+// Every compact mark sits centered in the same 14 px box, so marks line up
+// in one column whatever the status.
+const markBox = (mark) =>
+  div().size(14).flex_none().flex().items_center().justify_center().child(mark);
+
+const markOf = (t, status, compact) => {
   if (status === 'working') {
-    return icon('spinner', 12).mx(1).text_color(t.working).spin(900);
+    return icon('spinner', 12).text_color(t.working).spin(900);
   }
   if (status === 'blocked') {
     const mark = div()
@@ -37,52 +42,41 @@ export const statusMark = (t, status, compact = true) => {
       : mark.px(6).h(18).font_semibold().child('Needs you');
   }
   return status === 'done'
-    ? div().size(7).mx(3).flex_none().rounded(4).bg(t.done)
+    ? div().size(7).flex_none().rounded(4).bg(t.done)
     : div()
         .size(7)
-        .mx(3)
         .flex_none()
         .rounded(4)
         .border(1.5)
         .border_color(t.idle ?? t.dim);
 };
 
+export const statusMark = (t, status, compact = true) =>
+  compact || status !== 'blocked'
+    ? markBox(markOf(t, status, true))
+    : markOf(t, status, false);
+
 // A group's counts at a glance: how many need you, work, or finished.
+// A header's counts: each number, then its mark, so the last mark lines up
+// with the rows' marks below it.
+const countMark = (t, status, count) =>
+  hFlex()
+    .gap(3)
+    .items_center()
+    .text_color(t[status])
+    .child(String(count))
+    .child(statusMark(t, status));
+
 export const countMarks = (t, counts) =>
   hFlex()
     .flex_none()
-    .gap(7)
+    .gap(8)
     .items_center()
     .text_size(10.5)
-    .when(counts.blocked > 0, (el) =>
-      el.child(
-        hFlex()
-          .gap(3)
-          .items_center()
-          .text_color(t.blocked)
-          .child(statusMark(t, 'blocked'))
-          .child(String(counts.blocked)),
-      ),
-    )
-    .when(counts.working > 0, (el) =>
-      el.child(
-        hFlex()
-          .gap(2)
-          .items_center()
-          .text_color(t.working)
-          .child(statusMark(t, 'working'))
-          .child(String(counts.working)),
-      ),
-    )
-    .when(counts.done > 0, (el) =>
-      el.child(
-        hFlex()
-          .gap(1)
-          .items_center()
-          .text_color(t.done)
-          .child(statusMark(t, 'done'))
-          .child(String(counts.done)),
-      ),
+    .children(
+      ['blocked', 'working', 'done']
+        .filter((status) => counts[status] > 0)
+        .map((status) => countMark(t, status, counts[status])),
     );
 
 // A small button with an icon, for the header.
