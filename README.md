@@ -18,8 +18,10 @@ and keeps many agents on many machines easy to tell apart:
   agent that needs you" from the palette, to cycle through them.
 - **Filters.** Chips for each status and each machine hide or show their
   rows, and the search box matches every word against the row's name, space,
-  tab, title, program, machine and status. The chips never hide the agent
-  you're on or pinned agents.
+  tab, title, program, machine and status. A search also shows matches in
+  folded groups and tucked-away rows; ↑ and ↓ pick one, Enter goes to it and
+  Escape puts the box away. The chips never hide the agent you're on or
+  pinned agents.
 - **Counts at a glance.** Each machine's header shows how many agents need
   you, work, or finished; a folded space shows its own.
 - **A menu per row** (right-click): go to it, peek, pin, rename, show only its
@@ -79,7 +81,7 @@ instead. Folded groups are remembered per pane.
 | Go to the next agent that needs you | cycles through them in the pane's order          |
 | Filter agents                       | opens the search box (again: puts it away)       |
 | Show or hide idle agents            | toggles the Idle chip                            |
-| Group and order agents              | opens the view menu                              |
+| Group and order agents              | opens the view menu (again: closes it)           |
 
 Bind any of them in `keys.json` as `flock:<command>` (`next`, `search`,
 `idle`, `view`), for example `"ctrl-shift-n": "flock:next"`.
