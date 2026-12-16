@@ -273,7 +273,6 @@ const finishRows = (rows, view, now) => {
       tuckMs !== null &&
       row.agent.status === 'idle' &&
       row.rank <= RANK.idle &&
-      !row.agent.focused &&
       row.since !== null &&
       now - row.since > tuckMs;
     (quiet ? tucked : shown).push(row);

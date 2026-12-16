@@ -426,11 +426,12 @@ export default class Flock extends View {
       // A search shows every match, tucked away or not, without the toggle.
       const open = Boolean(this.query) || this.opened.has(node.id);
       if (!this.query) out.push(this.tuckRow(ctx, { depth, node, open }));
-      if (open) {
-        out.push(
-          ...node.tucked.flatMap((row) => this.agentRows(ctx, row, depth)),
-        );
-      }
+      // Collapsed, the agent you're on still shows, under the row, so going
+      // to one doesn't move it.
+      const rows = open
+        ? node.tucked
+        : node.tucked.filter((row) => row.agent.focused);
+      out.push(...rows.flatMap((row) => this.agentRows(ctx, row, depth)));
     }
     return out;
   }

@@ -34,8 +34,9 @@ Agents pane. Read `README.md` for its behavior.
   load them.
 - Flock only reads what Herdr gives every mod and runs Herdr's own commands;
   it starts no processes and reads no files.
-- The agent you're on and pinned agents are never hidden by a filter, and
-  never tucked away.
+- The agent you're on and pinned agents are never hidden by a filter. The
+  agent you're on stays among the collapsed idle agents, shown under their
+  row even when it is closed, so going to it doesn't move it.
 - Write Flock's own code; don't copy from Herdr's shipped mods, which have no
   license. Using their icons by path is fine.
 
