@@ -8,6 +8,7 @@ Agents pane. Read `README.md` for its behavior.
 - `model.js`: everything the pane shows and in what order: the view
   settings, filters, grouping, tucking away long-idle agents, helpers, each
   row's text, and the order `agent.next` follows. Pure: no Herdr imports.
+- `color.js`: theme colors with an opacity (`withAlpha`). Pure.
 - `layout.js`: putting Flock in place of the Agents block (`agents`, or
   `sheet-side` with `part: "agents"`) and back. Pure.
 - `actions.js`: runs those changes on the shown layout, cloning Herdr's own
@@ -30,8 +31,10 @@ Agents pane. Read `README.md` for its behavior.
 
 ## Rules
 
-- Keep `model.js` and `layout.js` free of Herdr imports so the Node tests can
-  load them.
+- Keep `model.js`, `layout.js` and `color.js` free of Herdr imports so the
+  Node tests can load them.
+- Never append opacity digits to a theme color: a theme can give one that
+  already has an opacity. Use `withAlpha`.
 - Flock only reads what Herdr gives every mod and runs Herdr's own commands;
   it starts no processes and reads no files.
 - The agent you're on and pinned agents are never hidden by a filter. The

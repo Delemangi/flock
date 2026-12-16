@@ -2,6 +2,8 @@ import { h_flex as hFlex } from 'gpui-base';
 // Small pieces the list and its menus share: icons, status marks, counts.
 import { div, image, svg } from 'gpui-kit';
 
+import { withAlpha } from './color.js';
+
 // Herdr's own interface icons, shipped with its workspace-chrome mod.
 export const ICONS = 'mods/workspace-chrome';
 export const icon = (name, size = 13) =>
@@ -26,7 +28,7 @@ const markOf = (t, status) => {
     return div()
       .size(14)
       .rounded(4)
-      .bg(`${t.blocked}26`)
+      .bg(withAlpha(t.blocked, 0.15))
       .text_size(10.5)
       .font_bold()
       .text_color(t.blocked)
@@ -102,7 +104,7 @@ export const chip = (t, { color = null, id, label, name, on, onClick }) =>
     .items_center()
     .rounded(10)
     .border(1)
-    .border_color(on ? t.border : `${t.border}80`)
+    .border_color(on ? t.border : withAlpha(t.border, 0.5))
     .text_size(11)
     .text_color(on ? (color ?? t.muted) : t.dim)
     .when(!on, (el) => el.line_through().opacity(0.6))
