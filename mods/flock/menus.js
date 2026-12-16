@@ -2,7 +2,14 @@ import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 // The popups: the view menu (grouping, order, filters), a row's menu and a
 // group's menu. Each is its own copy of the mod, opened with `props.menu`.
 import { div } from 'gpui-kit';
-import { closeOverlay, props, run, setShared, shared } from 'herdr';
+import {
+  closeOverlay,
+  openOverlay,
+  props,
+  run,
+  setShared,
+  shared,
+} from 'herdr';
 
 import { GROUPS, machineName, normalizeView, SORTS, TUCKS } from './model.js';
 import { icon } from './widgets.js';
@@ -87,6 +94,31 @@ export const viewMenuHeight = () => {
     TUCKS.length +
     4;
   return titles * 25 + rows * 24 + 16;
+};
+
+// The open view menu's overlay, so "Group and order agents" run again, or
+// the layers button clicked again, closes it. Module scope is shared by every
+// copy of the mod.
+const shown = { view: null };
+
+export const openViewMenu = () => {
+  if (shown.view) {
+    closeOverlay(shown.view);
+    shown.view = null;
+    return;
+  }
+  shown.view = openOverlay({
+    height: viewMenuHeight(),
+    kind: 'popup',
+    mod: 'flock',
+    props: { menu: 'view' },
+    width: 240,
+  });
+};
+
+// The menu's own copy calls this as it goes (picked, clicked away, Escape).
+export const forgetViewMenu = (overlay) => {
+  if (shown.view === overlay) shown.view = null;
 };
 
 export const viewMenu = (t) => {
