@@ -82,18 +82,37 @@ instead. Folded groups are remembered per pane.
 Bind any of them in `keys.json` as `flock:<command>` (`next`, `search`,
 `idle`, `view`), for example `"ctrl-shift-n": "flock:next"`.
 
+## How it works
+
+Flock reads Herdr's live `agents()` and `terminals()` (for helpers) on every
+change and draws them grouped; it polls nothing, and redraws once a minute
+only so the "12m" times stay right. An agent's time comes from Herdr, or,
+for older cores on other machines that don't report it, from when Flock saw
+its state change. It sets the order Herdr's next and previous agent keys
+follow to the order it draws. It sends nothing anywhere and starts no
+processes.
+
 ## Development
 
 ```sh
-npm install
-npm run validate                # syntax check, ESLint, Prettier on Markdown, tests
-herdr-app check mods/flock      # loads the mod in Herdr
-npm run install:mod             # copies it into Herdr
+npm ci
+npm run validate  # syntax check, ESLint (eslint-config-imperium), Prettier on Markdown, tests
+npm run format    # ESLint --fix and Prettier on Markdown
+npm test          # the tests only
 ```
 
-See [AGENTS.md](AGENTS.md) for how the code is laid out.
+- `mods/flock/`: the mod, as installed. No runtime dependencies.
+- `test/`: Node tests for the grouping, filters and layout changes.
+- `scripts/`: the syntax check (`check.js`) and the installer (`install.js`).
+- `AGENTS.md`: runtime limits and rules for coding agents.
+
+CI runs ESLint and the tests through the shared
+[workflows](https://github.com/Delemangi/.github/tree/main/.github/workflows),
+plus the tests on macOS and Windows with the latest Node LTS, on Linux, macOS
+and Windows with Node 24, and a load check in Herdr itself.
 
 ## License
 
-[MIT](LICENSE). Flock is written against Herdr's public mod API and uses the
-interface icons Herdr ships with its own `workspace-chrome` mod.
+This project is licensed under the terms of the MIT license. Flock is
+written against Herdr's public mod API and uses the interface icons Herdr
+ships with its own `workspace-chrome` mod.
