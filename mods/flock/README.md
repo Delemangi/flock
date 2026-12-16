@@ -8,5 +8,5 @@ and a menu per row. See the repository's README for install and settings.
   the block it replaced in its props (`replaces`).
 - Settings live in Herdr's shared values under `flock.view`; folded groups,
   and when each agent last changed state, in the mod's `localStorage`.
-- It reads only what Herdr gives every mod (`agents()`, `terminals()`,
-  `machines()`) and runs only Herdr's own commands.
+- It reads only what Herdr gives every mod (such as `agents()`,
+  `terminals()` and `machines()`) and runs only Herdr's own commands.

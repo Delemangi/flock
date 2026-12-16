@@ -89,7 +89,7 @@ change and draws them grouped; it polls nothing, and redraws once a minute
 only so the "12m" times stay right. An agent's time comes from Herdr, or,
 for older cores on other machines that don't report it, from when Flock saw
 its state change. It sets the order Herdr's next and previous agent keys
-follow to the order it draws. Nothing leaves the machine, and it starts no
+follow to the order it draws. It sends nothing anywhere and starts no
 processes.
 
 ## Development
