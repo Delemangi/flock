@@ -96,9 +96,9 @@ export const viewMenuHeight = () => {
   return titles * 25 + rows * 24 + 16;
 };
 
-// The open view menu's overlay, so "Group and order agents" run again, or
-// the layers button clicked again, closes it. Module scope is shared by every
-// copy of the mod.
+// The open view menu's overlay, so "Group and order agents" run again (from
+// the palette or a key) closes it. Module scope is shared by every copy of
+// the mod.
 const shown = { view: null };
 
 export const openViewMenu = () => {
