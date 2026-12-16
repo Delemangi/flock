@@ -254,8 +254,9 @@ const bucket = (rows, kind) => {
   const groups = new Map();
   for (const row of rows) {
     const where = groupOf(row, kind);
-    const group = groups.getOrInsert(where.key, { ...where, rows: [] });
+    const group = groups.get(where.key) ?? { ...where, rows: [] };
     group.rows.push(row);
+    groups.set(where.key, group);
   }
   return Array.from(groups.values()).toSorted(compareOrder);
 };
