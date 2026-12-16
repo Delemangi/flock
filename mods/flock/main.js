@@ -29,6 +29,7 @@ import {
   setView,
   view,
   viewMenu,
+  viewMenuHeight,
 } from './menus.js';
 import {
   ago,
@@ -61,7 +62,7 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
-const VIEW_MENU = { height: 610, width: 240 };
+const VIEW_MENU_WIDTH = 240;
 const ROW_MENU = { height: 250, width: 220 };
 const GROUP_MENU = { height: 150, width: 220 };
 
@@ -112,10 +113,11 @@ const toggleStatus = (status) => {
 
 const openViewMenu = () => {
   openOverlay({
+    height: viewMenuHeight(),
     kind: 'popup',
     mod: 'flock',
     props: { menu: 'view' },
-    ...VIEW_MENU,
+    width: VIEW_MENU_WIDTH,
   });
 };
 
@@ -580,11 +582,12 @@ export default class Flock extends View {
       const agent = agents().find((a) => a.address === first);
       if (agent) run('pane.focus', { pane: agent.pane });
     });
+    if (checking()) return;
+    // Redraws now and then so the "12m" times stay right while shown.
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(REDRAW_MS, (later) => {
       if (appWindow()?.visible) later.notify();
     });
-    if (checking()) return;
     // One command at a time. Each starts the wait for the next before it is
     // handled (not awaited, so the waits don't pile up into one chain), so a
     // command that fails doesn't end listening. Stops if Herdr stops

@@ -66,11 +66,32 @@ const panel = (t) =>
     .text_size(12.5)
     .overflow_y_scrollbar();
 
-export const viewMenu = (t) => {
-  const v = view();
-  const thenChoices = GROUPS.filter(
+// The second level can't repeat the first.
+const thenChoicesOf = (v) =>
+  GROUPS.filter(
     (g) => g.id === 'none' || (g.id !== v.group && v.group !== 'none'),
   );
+
+// The view menu's height, from its sections (25 px a title) and rows (24 px,
+// the last 4 being the two Show rows and the two fold rows) plus the panel's
+// padding, so it opens without a scrollbar. It is set when the menu opens: a
+// "Then by" that appears while it is open scrolls instead.
+export const viewMenuHeight = () => {
+  const v = view();
+  const grouped = v.group !== 'none';
+  const titles = grouped ? 6 : 5;
+  const rows =
+    GROUPS.length +
+    (grouped ? thenChoicesOf(v).length : 0) +
+    SORTS.length +
+    TUCKS.length +
+    4;
+  return titles * 25 + rows * 24 + 16;
+};
+
+export const viewMenu = (t) => {
+  const v = view();
+  const thenChoices = thenChoicesOf(v);
   return panel(t)
     .child(title(t, 'Group by'))
     .children(
