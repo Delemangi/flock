@@ -585,13 +585,20 @@ export default class Flock extends View {
       if (appWindow()?.visible) later.notify();
     });
     if (checking()) return;
-    cx.spawn(async (later) => {
-      for (;;) {
-        const command = String(await nextCommand()).replace(COMMAND_PREFIX, '');
-        this.command(command);
-        later.notify();
+    // One command at a time; each wait starts the next, not awaited, so the
+    // waits don't pile up into one chain. Stops if Herdr stops answering.
+    const listen = async (later) => {
+      let command;
+      try {
+        command = await nextCommand();
+      } catch {
+        return;
       }
-    });
+      this.command(String(command).replace(COMMAND_PREFIX, ''));
+      later.notify();
+      void listen(later);
+    };
+    cx.spawn(listen);
   }
 
   jumpToNeedingYou() {
