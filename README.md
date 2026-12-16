@@ -9,7 +9,7 @@ and keeps many agents on many machines easy to tell apart:
   machine by name. A machine Herdr can't reach says "offline". Group by space,
   program or status instead, with or without a second level.
 - **Quiet agents out of the way.** Agents idle for over an hour (or a day, or
-  never; your choice) go under one "N idle for over an hour" row at the end of
+  never; your choice) go under one "4 agents idle for over an hour" row at the end of
   their machine, so spaces where nothing is going on take no room. Idle
   agents untouched for a day are drawn fainter.
 - **What needs you, first.** Rows go by urgency (needs you, done, working,
@@ -19,7 +19,7 @@ and keeps many agents on many machines easy to tell apart:
 - **Filters.** Chips for each status and each machine hide or show their
   rows, and the search box matches every word against the row's name, space,
   tab, title, program, machine and status. A search also shows matches in
-  folded groups and tucked-away rows; ↑ and ↓ pick one, Enter goes to it and
+  folded groups and collapsed idle agents; ↑ and ↓ pick one, Enter goes to it and
   Escape puts the box away. The chips never hide the agent you're on or
   pinned agents.
 - **Counts at a glance.** Each machine's header shows how many agents need
@@ -61,14 +61,14 @@ ships.
 The layers button in the pane's heading (or "Group and order agents" in the
 palette) opens the view menu. Every copy of Flock shares these settings:
 
-| Setting               | Choices                                         | Default         |
-| --------------------- | ----------------------------------------------- | --------------- |
-| Group by              | Machine, Space, Program, Status, Nothing        | Machine         |
-| Then by               | Space, Program, Status, Nothing                 | Space           |
-| Order                 | Needs you first, Last change, Name, Space order | Needs you first |
-| Tuck away idle agents | Never, After an hour, After a day               | After an hour   |
-| Helpers               | under their agent, or hidden                    | shown           |
-| Filter chips          | shown or hidden                                 | shown           |
+| Setting              | Choices                                         | Default         |
+| -------------------- | ----------------------------------------------- | --------------- |
+| Group by             | Machine, Space, Program, Status, Nothing        | Machine         |
+| Then by              | Space, Program, Status, Nothing                 | Space           |
+| Order                | Needs you first, Last change, Name, Space order | Needs you first |
+| Collapse idle agents | Never, After an hour, After a day               | After an hour   |
+| Helpers              | under their agent, or hidden                    | shown           |
+| Filter chips         | shown or hidden                                 | shown           |
 
 A group of one agent goes without its own header; the row names its space
 instead. Folded groups are remembered per pane.

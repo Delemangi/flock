@@ -146,7 +146,7 @@ const railRows = (ctx, result) => {
             .text_color(t.muted)
             .child(String(i + 1)),
       )
-      .child(statusMark(t, rowStatus(row), true));
+      .child(statusMark(t, rowStatus(row)));
   });
 };
 
@@ -203,7 +203,7 @@ const helperRow = (ctx, helper, depth) => {
           ),
         ),
     )
-    .child(statusMark(t, helper.status, true));
+    .child(statusMark(t, helper.status));
 };
 
 // The filter chips: one per status, and one per machine when there are
@@ -342,7 +342,7 @@ export default class Flock extends View {
             .child(ago(now - row.since)),
         ),
       )
-      .child(statusMark(t, agent.status, true));
+      .child(statusMark(t, agent.status));
   }
 
   // An agent's row, then its helpers unless folded.
@@ -975,14 +975,13 @@ export default class Flock extends View {
       .text_color(t.dim)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(open ? 'Collapse them' : 'Show them')
       .on_click((_event, later) => {
         toggle(this.opened, node.id);
         saveSet('opened', this.opened);
         later.notify();
       })
       .child(icon(open ? 'chevron-down' : 'chevron-right', 11))
-      .child(
-        open ? `Tuck away ${n} ${tuckText(tuck)}` : `${n} ${tuckText(tuck)}`,
-      );
+      .child(`${n} ${n === 1 ? 'agent' : 'agents'} ${tuckText(tuck)}`);
   }
 }

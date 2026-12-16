@@ -153,7 +153,7 @@ export const viewMenu = (t) => {
         set: (sort) => setView({ sort }),
       }),
     )
-    .child(title(t, 'Tuck away idle agents'))
+    .child(title(t, 'Collapse idle agents'))
     .children(
       choices(t, {
         current: v.tuck,
