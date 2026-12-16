@@ -585,8 +585,10 @@ export default class Flock extends View {
       if (appWindow()?.visible) later.notify();
     });
     if (checking()) return;
-    // One command at a time; each wait starts the next, not awaited, so the
-    // waits don't pile up into one chain. Stops if Herdr stops answering.
+    // One command at a time. Each starts the wait for the next before it is
+    // handled (not awaited, so the waits don't pile up into one chain), so a
+    // command that fails doesn't end listening. Stops if Herdr stops
+    // answering.
     const listen = async (later) => {
       let command;
       try {
@@ -594,9 +596,9 @@ export default class Flock extends View {
       } catch {
         return;
       }
+      void listen(later);
       this.command(String(command).replace(COMMAND_PREFIX, ''));
       later.notify();
-      void listen(later);
     };
     cx.spawn(listen);
   }
