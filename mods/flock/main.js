@@ -580,11 +580,12 @@ export default class Flock extends View {
       const agent = agents().find((a) => a.address === first);
       if (agent) run('pane.focus', { pane: agent.pane });
     });
+    if (checking()) return;
+    // Redraws now and then so the "12m" times stay right while shown.
     // eslint-disable-next-line unicorn/no-array-method-this-argument -- Herdr's timer, not Array#every.
     cx.timer.every(REDRAW_MS, (later) => {
       if (appWindow()?.visible) later.notify();
     });
-    if (checking()) return;
     // One command at a time. Each starts the wait for the next before it is
     // handled (not awaited, so the waits don't pile up into one chain), so a
     // command that fails doesn't end listening. Stops if Herdr stops
