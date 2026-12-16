@@ -1,0 +1,50 @@
+# Agent notes
+
+Flock is one Herdr mod, `mods/flock/`, that takes the place of Herdr's
+Agents pane. Read `README.md` for its behavior.
+
+## Layout
+
+- `model.js`: everything the pane shows and in what order: the view
+  settings, filters, grouping, tucking away long-idle agents, helpers, each
+  row's text, and the order `agent.next` follows. Pure: no Herdr imports.
+- `layout.js`: putting Flock in place of the Agents block (`agents`, or
+  `sheet-side` with `part: "agents"`) and back. Pure.
+- `actions.js`: runs those changes on the shown layout, cloning Herdr's own
+  layouts first.
+- `main.js`: the view. The same mod draws its popups (`props.menu`: `view`,
+  `row`, `group`) and, opened as a dialog from the palette, its setup dialog.
+- `menus.js`: the popups, and the shared view settings (`flock.view`).
+- `widgets.js`: icons, status marks, counts and chips.
+
+## Runtimes
+
+- Every module runs in Herdr's QuickJS runtime, not Node. There is no
+  `Intl`, `Temporal`, `structuredClone`, `process` or `node:*` module there.
+- `herdr`, `gpui-kit` and `gpui-base` are provided by Herdr at runtime. The
+  authoritative API is the `herdr.d.ts` shipped with the installed app.
+- `mods/flock/package.json` marks the modules as ES modules once the mod is
+  copied out of this repo; keep it.
+- The mod must be installed as `mods/flock`: its popups open the mod by that
+  name.
+
+## Rules
+
+- Keep `model.js` and `layout.js` free of Herdr imports so the Node tests can
+  load them.
+- Flock only reads what Herdr gives every mod and runs Herdr's own commands;
+  it starts no processes and reads no files.
+- The agent you're on and pinned agents are never hidden by a filter, and
+  never tucked away.
+- Write Flock's own code; don't copy from Herdr's shipped mods, which have no
+  license. Using their icons by path is fine.
+
+## Checks
+
+```sh
+npm run validate             # syntax check, ESLint, Prettier on Markdown, tests
+herdr-app check mods/flock   # loads the mod in Herdr
+```
+
+`herdr-app check` does not render the view, so verify UI changes in Herdr
+(`herdr-app shot` saves the window).

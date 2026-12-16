@@ -1,0 +1,519 @@
+// What the pane shows and in what order: the view settings, filters, groups
+// (machine, then space by default), each group's counts and each row's text.
+// Free of Herdr imports so the Node tests can load it.
+
+export const RANK = { blocked: 4, done: 3, idle: 1, working: 2 };
+export const STATUSES = ['blocked', 'done', 'working', 'idle'];
+export const STATUS_NAMES = {
+  blocked: 'Needs you',
+  done: 'Done',
+  idle: 'Idle',
+  working: 'Working',
+};
+
+export const GROUPS = [
+  { id: 'machine', label: 'Machine' },
+  { id: 'space', label: 'Space' },
+  { id: 'program', label: 'Program' },
+  { id: 'status', label: 'Status' },
+  { id: 'none', label: 'Nothing' },
+];
+
+export const SORTS = [
+  { id: 'urgency', label: 'Needs you first' },
+  { id: 'recent', label: 'Last change' },
+  { id: 'name', label: 'Name' },
+  { id: 'opened', label: 'Space order' },
+];
+
+// Idle agents left alone this long go under one "N idle" row in their group.
+export const TUCKS = [
+  { id: 'off', label: 'Never', ms: null },
+  { id: '1h', label: 'After an hour', ms: 3_600_000 },
+  { id: '1d', label: 'After a day', ms: 86_400_000 },
+];
+
+export const LOCAL_NAME = 'This computer';
+
+export const DEFAULT_VIEW = {
+  chips: true,
+  group: 'machine',
+  helpers: true,
+  hiddenMachines: [],
+  hiddenStatuses: [],
+  inner: 'space',
+  sort: 'urgency',
+  tuck: '1h',
+};
+
+const ids = (list) => new Set(list.map((item) => item.id));
+const GROUP_IDS = ids(GROUPS);
+const SORT_IDS = ids(SORTS);
+const TUCK_IDS = ids(TUCKS);
+
+const pick = (value, allowed, fallback) =>
+  allowed.has(value) ? value : fallback;
+
+const strings = (value, allowed = null) =>
+  Array.isArray(value)
+    ? [
+        ...new Set(
+          value
+            .filter((item) => typeof item === 'string')
+            .filter((item) => !allowed || allowed.includes(item)),
+        ),
+      ]
+    : [];
+
+// The view as stored in Herdr's shared values, with anything unknown or
+// missing back at its default. The second level is never the first one.
+export const normalizeView = (value) => {
+  const view = value && typeof value === 'object' ? value : {};
+  const group = pick(view.group, GROUP_IDS, DEFAULT_VIEW.group);
+  let inner = pick(view.inner, GROUP_IDS, DEFAULT_VIEW.inner);
+  if (group === 'none' || inner === group) inner = 'none';
+  return {
+    chips: view.chips !== false,
+    group,
+    helpers: view.helpers !== false,
+    hiddenMachines: strings(view.hiddenMachines),
+    hiddenStatuses: strings(view.hiddenStatuses, STATUSES),
+    inner,
+    sort: pick(view.sort, SORT_IDS, DEFAULT_VIEW.sort),
+    tuck: pick(view.tuck, TUCK_IDS, DEFAULT_VIEW.tuck),
+  };
+};
+
+// The machine an agent runs on: the prefix of a remote address ("vps/t7"),
+// '' for this computer.
+export const machineOf = (agent) => {
+  const address = String(agent?.address ?? '');
+  const slash = address.indexOf('/');
+  return slash === -1 ? '' : address.slice(0, slash);
+};
+
+export const machineName = (key) => key || LOCAL_NAME;
+
+// A title without what agents put before it: a status glyph or spinner and
+// the separator after it ("✦ Working", "⠋ - Thinking"), or Codex's "[ ! ] ".
+const CODEX_MARK = /^\[ [!.] \] /u;
+const LEADING_MARKS = /^[^\p{Letter}\p{Number}[("'~/.\\]+/u;
+export const cleanTitle = (title = '') =>
+  String(title).replace(CODEX_MARK, '').replace(LEADING_MARKS, '').trim();
+
+const AUTO_TAB = /^\d+$/u;
+const PATH = /^(?:[~/]|[A-Za-z]:\\)/u;
+
+// Whether a title says something about the work, not only which program or
+// folder it is.
+const tellingTitle = (title, agent) => {
+  if (!title || PATH.test(title) || title.includes('@')) return false;
+  const lower = title.toLowerCase();
+  const program = agent.program ?? {};
+  return (
+    lower !== String(program.name ?? '').toLowerCase() &&
+    lower !== String(program.key ?? '').toLowerCase() &&
+    title !== agent.address
+  );
+};
+
+// A row's name: the pane's name, a tab someone named, the agent's own
+// title, else its program.
+export const agentName = (agent) => {
+  if (agent.pane_name) return String(agent.pane_name);
+  const tab = String(agent.tab_name ?? '');
+  if (tab && !AUTO_TAB.test(tab)) return tab;
+  const title = cleanTitle(agent.title);
+  return tellingTitle(title, agent)
+    ? title
+    : String(agent.program?.name || agent.app || agent.address);
+};
+
+const programKey = (agent) =>
+  String(agent.program?.key || agent.app || 'agent');
+const programLabel = (agent) =>
+  String(agent.program?.name || agent.app || 'Agent');
+
+// What a search box query matches: every word somewhere in the row.
+const haystack = (agent) =>
+  [
+    agentName(agent),
+    agent.space_name,
+    agent.tab_name,
+    agent.pane_name,
+    cleanTitle(agent.title),
+    agent.program?.name,
+    agent.app,
+    machineName(machineOf(agent)),
+    STATUS_NAMES[agent.status],
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+const SPACES = /\s+/u;
+
+export const matchesQuery = (agent, query = '') => {
+  const words = String(query).toLowerCase().split(SPACES).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = haystack(agent);
+  return words.every((word) => text.includes(word));
+};
+
+// A helper's status as its parent's row shows it. One with a pane of its own
+// is listed and keeps its status; one without reports to its parent, so its
+// "done" is the parent's news, and an error needs the person.
+export const helperStatus = (terminal, listed) => {
+  if (listed.has(terminal.address)) return listed.get(terminal.address);
+  const status = terminal.status;
+  if (status === 'error') return 'blocked';
+  if (status === 'done') return 'idle';
+  return STATUSES.includes(status) ? status : 'idle';
+};
+
+// An agent's live helpers, depth first, each with the tree lines before it.
+export const helperTree = (terminals, address, lead = []) => {
+  const kids = terminals.filter(
+    (t) => t.parent === address && t.state === 'live',
+  );
+  return kids.flatMap((kid, index) => {
+    const last = index === kids.length - 1;
+    return [
+      { lines: [...lead, last ? 'end' : 'mid'], terminal: kid },
+      ...helperTree(terminals, kid.address, [...lead, last ? '' : 'bar']),
+    ];
+  });
+};
+
+const emptyCounts = () => ({ blocked: 0, done: 0, idle: 0, working: 0 });
+
+// A row's status for its group's counts and the filters: its own, or a
+// helper's when that is more urgent.
+export const rowStatus = (row) =>
+  STATUSES.find((status) => RANK[status] === row.rank) ?? row.agent.status;
+
+export const countStatuses = (rows) => {
+  const counts = emptyCounts();
+  for (const row of rows) {
+    const status = rowStatus(row);
+    if (Object.hasOwn(counts, status)) counts[status] += 1;
+  }
+  return counts;
+};
+
+// The most urgent status among counts, or null when there are none.
+export const topStatus = (counts) =>
+  STATUSES.find((status) => counts[status] > 0) ?? null;
+
+const byText = (a, b) => (a < b ? -1 : Number(a > b));
+
+const COMPARE = {
+  name: (x, y) =>
+    byText(x.name.toLowerCase(), y.name.toLowerCase()) || x.index - y.index,
+  opened: (x, y) => x.index - y.index,
+  recent: (x, y) =>
+    (y.since ?? 0) - (x.since ?? 0) || (y.agent.seq ?? 0) - (x.agent.seq ?? 0),
+  urgency: (x, y) => y.rank - x.rank || COMPARE.recent(x, y),
+};
+
+// Where a row goes for one grouping: its group's key, name and order.
+const groupOf = (row, kind) => {
+  const { agent } = row;
+  switch (kind) {
+    case 'machine': {
+      const key = machineOf(agent);
+      return { key, label: machineName(key), order: key ? `1${key}` : '0' };
+    }
+    case 'program': {
+      const label = programLabel(agent);
+      return { key: programKey(agent), label, order: label.toLowerCase() };
+    }
+    case 'space':
+      return {
+        key: String(agent.space),
+        label: String(agent.space_name || agent.space),
+        order: row.spaceOrder,
+      };
+    case 'status':
+      return {
+        key: agent.status,
+        label: STATUS_NAMES[agent.status] ?? agent.status,
+        order: -(RANK[agent.status] ?? 0),
+      };
+    default:
+      return { key: '', label: '', order: 0 };
+  }
+};
+
+const compareOrder = (a, b) =>
+  typeof a.order === 'number' && typeof b.order === 'number'
+    ? a.order - b.order
+    : byText(String(a.order), String(b.order));
+
+const bucket = (rows, kind) => {
+  const groups = new Map();
+  for (const row of rows) {
+    const where = groupOf(row, kind);
+    const group = groups.getOrInsert(where.key, { ...where, rows: [] });
+    group.rows.push(row);
+  }
+  return Array.from(groups.values()).toSorted(compareOrder);
+};
+
+// A group's rows, with long-idle ones split off and same-named rows told
+// apart by their tab.
+const finishRows = (rows, view, now) => {
+  const sorted = rows.toSorted(COMPARE[view.sort]);
+  const tuckMs = TUCKS.find((t) => t.id === view.tuck)?.ms ?? null;
+  const tucked = [];
+  const shown = [];
+  for (const row of sorted) {
+    const quiet =
+      tuckMs !== null &&
+      row.agent.status === 'idle' &&
+      row.rank <= RANK.idle &&
+      !row.agent.focused &&
+      row.since !== null &&
+      now - row.since > tuckMs;
+    (quiet ? tucked : shown).push(row);
+  }
+  // Rows that read the same and sit in different tabs say which tab.
+  const tabs = new Map();
+  for (const row of rows) {
+    tabs.set(
+      row.name,
+      new Set([...(tabs.get(row.name) ?? []), row.agent.tab_index]),
+    );
+  }
+  for (const row of rows) {
+    if (tabs.get(row.name).size > 1 && row.agent.tab_index) {
+      row.tab = `tab ${row.agent.tab_index}`;
+    }
+  }
+  return { rows: shown, tucked };
+};
+
+const makeNode = ({ depth, group, id, kind }) => ({
+  counts: countStatuses(group.rows),
+  depth,
+  id,
+  key: group.key,
+  kind,
+  label: group.label,
+  total: group.rows.length,
+});
+
+// The groups, nested one level when the view has a second grouping.
+const buildGroups = (rows, view, now) => {
+  if (view.group === 'none') {
+    return [
+      {
+        ...makeNode({
+          depth: 0,
+          group: { key: '', label: '', rows },
+          id: 'all',
+          kind: 'none',
+        }),
+        ...finishRows(rows, view, now),
+      },
+    ];
+  }
+  return bucket(rows, view.group).map((group) => {
+    const id = `${view.group}:${group.key}`;
+    const node = makeNode({ depth: 0, group, id, kind: view.group });
+    if (view.inner === 'none')
+      return { ...node, ...finishRows(group.rows, view, now) };
+    // Long-idle agents go to one row at the end of the outer group, so a
+    // space with nothing else going on takes no room.
+    const tucked = [];
+    const children = [];
+    for (const sub of bucket(group.rows, view.inner)) {
+      const finished = finishRows(sub.rows, view, now);
+      tucked.push(...finished.tucked);
+      if (finished.rows.length === 0) continue;
+      children.push({
+        ...makeNode({
+          depth: 1,
+          group: { ...sub, rows: finished.rows },
+          id: `${id}/${view.inner}:${sub.key}`,
+          kind: view.inner,
+        }),
+        rows: finished.rows,
+        // A group of one goes without its header; the row names it.
+        solo: finished.rows.length === 1,
+        tucked: [],
+      });
+    }
+    return { ...node, children, tucked: tucked.toSorted(COMPARE.recent) };
+  });
+};
+
+const levels = (view) => new Set([view.group, view.inner]);
+
+// What a row adds after its name: the space, unless a group already says it,
+// and the tab when two rows would read the same.
+const rowDetail = (row, view) => {
+  const shown = levels(view);
+  const parts = [];
+  if (!shown.has('space') && row.agent.space_name) {
+    parts.push(String(row.agent.space_name));
+  }
+  if (row.tab) parts.push(row.tab);
+  return parts.join(' · ') || null;
+};
+
+const withText = (row, view) => ({
+  ...row,
+  detail: rowDetail(row, view),
+  machine: levels(view).has('machine') ? null : machineOf(row.agent) || null,
+});
+
+// Rows tucked away under an outer group lose their inner group's header, so
+// their text says it instead.
+const mapRows = (node, view) =>
+  node.children
+    ? {
+        ...node,
+        children: node.children.map((child) => mapRows(child, view)),
+        tucked: node.tucked.map((row) =>
+          withText(row, { ...view, inner: 'none' }),
+        ),
+      }
+    : {
+        ...node,
+        rows: node.rows.map((row) =>
+          withText(row, node.solo ? { ...view, inner: 'none' } : view),
+        ),
+        tucked: node.tucked.map((row) => withText(row, view)),
+      };
+
+const flatRows = (nodes) =>
+  nodes.flatMap((node) =>
+    node.children
+      ? [...flatRows(node.children), ...node.tucked]
+      : [...node.rows, ...node.tucked],
+  );
+
+// Each agent as a row, with its helpers and its urgency: its own status, or a
+// helper's when that is more urgent (a helper's "done" is no news). Kept
+// helpers that a tree shows get no row of their own unless pinned.
+const toRows = ({ agents, sinceOf, terminals, view }) => {
+  const listed = new Map(agents.map((a) => [a.address, a.status]));
+  const trees = new Map(
+    agents.map((a) => [a.address, helperTree(terminals, a.address)]),
+  );
+  const nested = new Set(
+    Array.from(trees.values())
+      .flat()
+      .map((h) => h.terminal.address),
+  );
+  const spaceOrder = new Map();
+  for (const a of agents) {
+    if (!spaceOrder.has(a.space)) spaceOrder.set(a.space, spaceOrder.size);
+  }
+  return agents
+    .filter((a) => a.pinned || !nested.has(a.address))
+    .map((agent, index) => {
+      const helpers = (trees.get(agent.address) ?? []).map((h) => ({
+        ...h,
+        status: helperStatus(h.terminal, listed),
+      }));
+      const helperRank = Math.max(
+        0,
+        ...helpers.map(
+          (h) => RANK[h.status === 'done' ? 'idle' : h.status] ?? 0,
+        ),
+      );
+      return {
+        agent,
+        helpers: view.helpers ? helpers : [],
+        index,
+        name: agentName(agent),
+        rank: Math.max(RANK[agent.status] ?? 0, helperRank),
+        since: sinceOf(agent),
+        spaceOrder: spaceOrder.get(agent.space),
+      };
+    });
+};
+
+const passes = (row, view, query) => {
+  const { agent } = row;
+  if (!matchesQuery(agent, query)) return false;
+  if (agent.focused || agent.pinned) return true;
+  if (view.hiddenMachines.includes(machineOf(agent))) return false;
+  return !view.hiddenStatuses.includes(rowStatus(row));
+};
+
+// The machines with agents, this computer first, each with its count.
+const machineList = (agents) => {
+  const counts = new Map();
+  for (const agent of agents) {
+    const key = machineOf(agent);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([key, count]) => ({ count, key, label: machineName(key) }))
+    .toSorted(
+      (a, b) => (a.key ? 1 : 0) - (b.key ? 1 : 0) || byText(a.key, b.key),
+    );
+};
+
+// Everything the pane draws, from Herdr's agents() and terminals():
+//   pinned: the pinned rows, first; groups: the rest, grouped;
+//   order: every shown agent's address in drawn order, for agent.next;
+//   counts / machines: what the filter chips offer; hidden: rows filtered out.
+export const arrange = ({
+  agents = [],
+  now = Date.now(),
+  query = '',
+  sinceOf = (agent) => agent.since ?? null,
+  terminals = [],
+  view: given = DEFAULT_VIEW,
+} = {}) => {
+  const view = normalizeView(given);
+  const rows = toRows({ agents, sinceOf, terminals, view });
+  const kept = rows.filter((row) => passes(row, view, query));
+  const pinnedRows = kept
+    .filter((row) => row.agent.pinned)
+    .toSorted(COMPARE[view.sort])
+    .map((row) => withText(row, { group: 'none', inner: 'none' }));
+  const groups = buildGroups(
+    kept.filter((row) => !row.agent.pinned),
+    view,
+    now,
+  ).map((node) => mapRows(node, view));
+  return {
+    counts: countStatuses(rows),
+    groups,
+    hidden: rows.length - kept.length,
+    machines: machineList(agents),
+    order: [...pinnedRows, ...flatRows(groups)].map((row) => row.agent.address),
+    pinned: pinnedRows,
+    total: rows.length,
+    view,
+  };
+};
+
+// The next agent that needs the person after `current` in drawn order,
+// wrapping; its helpers count, by the helper's own address. Null when none.
+export const nextNeedingYou = (result, current = null) => {
+  const all = [...result.pinned, ...flatRows(result.groups)];
+  const needing = all.flatMap((row) => [
+    ...(row.agent.status === 'blocked' ? [row.agent.address] : []),
+    ...row.helpers
+      .filter((h) => h.status === 'blocked')
+      .map((h) => h.terminal.address),
+  ]);
+  if (needing.length === 0) return null;
+  const at = needing.indexOf(current);
+  return needing[(at + 1) % needing.length];
+};
+
+// How long ago, short: "<1m", "12m", "3h", "2d".
+export const ago = (ms) => {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return '<1m';
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+};

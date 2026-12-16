@@ -1,0 +1,33 @@
+{
+  "place": "none",
+  "title": "Flock",
+  "palette": [
+    {
+      "title": "Flock",
+      "command": "mod.open",
+      "args": { "name": "flock" },
+      "words": "agents pane sidebar group machine host space filter"
+    },
+    {
+      "title": "Go to the next agent that needs you",
+      "command": "flock.next",
+      "words": "flock agents blocked waiting attention needs"
+    },
+    {
+      "title": "Filter agents",
+      "command": "flock.search",
+      "words": "flock agents search find"
+    },
+    {
+      "title": "Show or hide idle agents",
+      "command": "flock.idle",
+      "words": "flock agents idle quiet filter"
+    },
+    {
+      "title": "Group and order agents",
+      "command": "flock.view",
+      "words": "flock agents group sort order machine host space program status"
+    }
+  ],
+  "overlay": { "kind": "dialog", "width": 380, "height": 230 }
+}

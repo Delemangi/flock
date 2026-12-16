@@ -1,0 +1,99 @@
+# Flock
+
+A [Herdr](https://herdr.dev) mod that takes the place of Herdr's Agents pane
+and keeps many agents on many machines easy to tell apart:
+
+- **Grouped by machine, then space.** This computer comes first, then each
+  machine by name. A machine Herdr can't reach says "offline". Group by space,
+  program or status instead, with or without a second level.
+- **Quiet agents out of the way.** Agents idle for over an hour (or a day, or
+  never; your choice) go under one "N idle for over an hour" row at the end of
+  their machine, so spaces where nothing is going on take no room. Idle
+  agents untouched for a day are drawn fainter.
+- **What needs you, first.** Rows go by urgency (needs you, done, working,
+  idle), then by the latest change; or by last change, name or space order.
+  The heading says how many agents need you; click it, or run "Go to the next
+  agent that needs you" from the palette, to cycle through them.
+- **Filters.** Chips for each status and each machine hide or show their
+  rows, and the search box matches every word against the row's name, space,
+  tab, title, program, machine and status. The chips never hide the agent
+  you're on or pinned agents.
+- **Counts at a glance.** Each machine's header shows how many agents need
+  you, work, or finished; a folded space shows its own.
+- **A menu per row** (right-click): go to it, peek, pin, rename, show only its
+  machine, or hide its machine. Right-click a machine for the machine filters
+  and to fold or unfold every group.
+- **Helpers** (sub-agents) show under their agent, with tree lines, and fold
+  away. A helper that needs you lifts its agent to the top.
+
+The order Flock draws is the order Herdr's "next agent" and "previous agent"
+keys follow. On a sidebar folded to its rail, Flock shows each agent's icon
+and status.
+
+![Flock in Herdr's sidebar](preview.png)
+
+## Install
+
+Requires Herdr 0.1.21 or newer. From a clone:
+
+```sh
+npm run install:mod
+herdr-app check "$HOME/.config/herdr-app/mods/flock"
+```
+
+Then open the palette, run "Flock" and click **Use Flock for the Agents
+pane**. Flock takes the Agents pane's place, keeping its size; the same
+dialog's **Use Herdr's Agents pane** puts Herdr's back exactly as it was.
+Herdr's own layouts (Herdr, Terminals, Herdr 98) can't be changed, so Flock
+switches to a personal copy named `<layout>-flock` first (made once). If the
+dialog closes while Herdr switches, open it again and click once more.
+
+The script installs into `$HERDR_APP_HOME` (default `~/.config/herdr-app`).
+To update, pull and run it again; it also removes files the mod no longer
+ships.
+
+## Settings
+
+The layers button in the pane's heading (or "Group and order agents" in the
+palette) opens the view menu. Every copy of Flock shares these settings:
+
+| Setting               | Choices                                         | Default         |
+| --------------------- | ----------------------------------------------- | --------------- |
+| Group by              | Machine, Space, Program, Status, Nothing        | Machine         |
+| Then by               | Space, Program, Status, Nothing                 | Space           |
+| Order                 | Needs you first, Last change, Name, Space order | Needs you first |
+| Tuck away idle agents | Never, After an hour, After a day               | After an hour   |
+| Helpers               | under their agent, or hidden                    | shown           |
+| Filter chips          | shown or hidden                                 | shown           |
+
+A group of one agent goes without its own header; the row names its space
+instead. Folded groups are remembered per pane.
+
+## Palette
+
+| Command                             | Does                                             |
+| ----------------------------------- | ------------------------------------------------ |
+| Flock                               | opens the dialog to put Flock in, or take it out |
+| Go to the next agent that needs you | cycles through them in the pane's order          |
+| Filter agents                       | opens the search box (again: puts it away)       |
+| Show or hide idle agents            | toggles the Idle chip                            |
+| Group and order agents              | opens the view menu                              |
+
+Bind any of them in `keys.json` as `flock:<command>` (`next`, `search`,
+`idle`, `view`), for example `"ctrl-shift-n": "flock:next"`.
+
+## Development
+
+```sh
+npm install
+npm run validate                # syntax check, ESLint, Prettier on Markdown, tests
+herdr-app check mods/flock      # loads the mod in Herdr
+npm run install:mod             # copies it into Herdr
+```
+
+See [AGENTS.md](AGENTS.md) for how the code is laid out.
+
+## License
+
+[MIT](LICENSE). Flock is written against Herdr's public mod API and uses the
+interface icons Herdr ships with its own `workspace-chrome` mod.

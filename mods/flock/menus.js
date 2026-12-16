@@ -1,0 +1,259 @@
+import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
+// The popups: the view menu (grouping, order, filters), a row's menu and a
+// group's menu. Each is its own copy of the mod, opened with `props.menu`.
+import { div } from 'gpui-kit';
+import { closeOverlay, props, run, setShared, shared } from 'herdr';
+
+import { GROUPS, machineName, normalizeView, SORTS, TUCKS } from './model.js';
+import { icon } from './widgets.js';
+
+export const VIEW_KEY = 'flock.view';
+export const FOLD_KEY = 'flock.fold';
+
+export const view = () => normalizeView(shared(VIEW_KEY));
+export const setView = (patch) =>
+  setShared(VIEW_KEY, normalizeView({ ...view(), ...patch }));
+
+// Every copy folds or unfolds all its groups once it sees a newer request.
+export const foldAll = (open) => setShared(FOLD_KEY, { at: Date.now(), open });
+
+const close = () => closeOverlay(props().overlay);
+
+const title = (t, text) =>
+  div()
+    .px(8)
+    .pt(6)
+    .pb(3)
+    .text_size(10.5)
+    .font_medium()
+    .text_color(t.dim)
+    .child(text);
+
+const item = (t, { iconName = null, id, label, on = false, onClick }) =>
+  hFlex()
+    .id(id)
+    .h(24)
+    .px(8)
+    .gap(8)
+    .rounded(6)
+    .items_center()
+    .text_color(t.foreground)
+    .cursor_pointer()
+    .hover((el) => el.bg(t.hover))
+    .on_click(onClick)
+    .when(Boolean(iconName), (el) =>
+      el.child(icon(iconName, 13).text_color(t.muted)),
+    )
+    .child(div().flex_1().truncate().child(label))
+    .when(on, (el) => el.child(icon('check', 13).text_color(t.foreground)));
+
+const choices = (t, { current, key, list, set }) =>
+  list.map((choice) =>
+    item(t, {
+      id: `${key}-${choice.id}`,
+      label: choice.label,
+      on: choice.id === current,
+      onClick: () => set(choice.id),
+    }),
+  );
+
+const panel = (t) =>
+  vFlex()
+    .id('flock-menu')
+    .w_full()
+    .p(5)
+    .bg(t.popover)
+    .text_size(12.5)
+    .overflow_y_scrollbar();
+
+export const viewMenu = (t) => {
+  const v = view();
+  const thenChoices = GROUPS.filter(
+    (g) => g.id === 'none' || (g.id !== v.group && v.group !== 'none'),
+  );
+  return panel(t)
+    .child(title(t, 'Group by'))
+    .children(
+      choices(t, {
+        current: v.group,
+        key: 'group',
+        list: GROUPS,
+        set: (group) => setView({ group }),
+      }),
+    )
+    .when(v.group !== 'none', (el) =>
+      el.child(title(t, 'Then by')).children(
+        choices(t, {
+          current: v.inner,
+          key: 'inner',
+          list: thenChoices,
+          set: (inner) => setView({ inner }),
+        }),
+      ),
+    )
+    .child(title(t, 'Order'))
+    .children(
+      choices(t, {
+        current: v.sort,
+        key: 'sort',
+        list: SORTS,
+        set: (sort) => setView({ sort }),
+      }),
+    )
+    .child(title(t, 'Tuck away idle agents'))
+    .children(
+      choices(t, {
+        current: v.tuck,
+        key: 'tuck',
+        list: TUCKS,
+        set: (tuck) => setView({ tuck }),
+      }),
+    )
+    .child(title(t, 'Show'))
+    .child(
+      item(t, {
+        id: 'show-helpers',
+        label: 'Helpers under their agent',
+        on: v.helpers,
+        onClick: () => setView({ helpers: !v.helpers }),
+      }),
+    )
+    .child(
+      item(t, {
+        id: 'show-chips',
+        label: 'Filter chips',
+        on: v.chips,
+        onClick: () => setView({ chips: !v.chips }),
+      }),
+    )
+    .child(
+      item(t, {
+        iconName: 'chevron-right',
+        id: 'fold-all',
+        label: 'Fold every group',
+        onClick: () => {
+          foldAll(false);
+          close();
+        },
+      }),
+    )
+    .child(
+      item(t, {
+        iconName: 'chevron-down',
+        id: 'unfold-all',
+        label: 'Unfold every group',
+        onClick: () => {
+          foldAll(true);
+          close();
+        },
+      }),
+    );
+};
+
+// Machine filters: show only this one, or hide it.
+const machineItems = (t, machine, machines = []) => {
+  const v = view();
+  const name = machineName(machine);
+  const others = machines.filter((m) => m !== machine);
+  const hidden = v.hiddenMachines.includes(machine);
+  return [
+    item(t, {
+      iconName: 'monitor',
+      id: 'only-machine',
+      label: `Only ${name}`,
+      onClick: () => {
+        setView({ hiddenMachines: others });
+        close();
+      },
+    }),
+    item(t, {
+      iconName: hidden ? 'plus' : 'minus',
+      id: 'hide-machine',
+      label: hidden ? `Show ${name}` : `Hide ${name}`,
+      onClick: () => {
+        setView({
+          hiddenMachines: hidden
+            ? v.hiddenMachines.filter((m) => m !== machine)
+            : [...v.hiddenMachines, machine],
+        });
+        close();
+      },
+    }),
+  ];
+};
+
+const act = (name, args) => () => {
+  run(name, args);
+  close();
+};
+
+export const rowMenu = (t) => {
+  const p = props();
+  return panel(t)
+    .child(
+      item(t, {
+        iconName: 'terminal',
+        id: 'go',
+        label: 'Go to agent',
+        onClick: act('pane.focus', { pane: p.pane }),
+      }),
+    )
+    .child(
+      item(t, {
+        iconName: 'search',
+        id: 'peek',
+        label: 'Peek',
+        onClick: act('terminal.peek', { terminal: p.address }),
+      }),
+    )
+    .child(
+      item(t, {
+        iconName: p.pinned ? 'pin-off' : 'pin',
+        id: 'pin',
+        label: p.pinned ? 'Unpin' : 'Pin to the top',
+        onClick: act('terminal.pin', {
+          pinned: !p.pinned,
+          terminal: p.address,
+        }),
+      }),
+    )
+    .child(
+      item(t, {
+        iconName: 'square-pen',
+        id: 'rename',
+        label: 'Rename…',
+        onClick: act('pane.rename', { pane: p.pane }),
+      }),
+    )
+    .children(machineItems(t, p.machine ?? '', p.machines));
+};
+
+export const groupMenu = (t) => {
+  const p = props();
+  return panel(t)
+    .when(p.kind === 'machine', (el) =>
+      el.children(machineItems(t, p.key ?? '', p.machines)),
+    )
+    .child(
+      item(t, {
+        iconName: 'chevron-right',
+        id: 'fold-all',
+        label: 'Fold every group',
+        onClick: () => {
+          foldAll(false);
+          close();
+        },
+      }),
+    )
+    .child(
+      item(t, {
+        iconName: 'chevron-down',
+        id: 'unfold-all',
+        label: 'Unfold every group',
+        onClick: () => {
+          foldAll(true);
+          close();
+        },
+      }),
+    );
+};
