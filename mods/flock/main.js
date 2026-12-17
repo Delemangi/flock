@@ -22,6 +22,7 @@ import {
 } from 'herdr';
 
 import { placement, useFlock, useHerdrAgents } from './actions.js';
+import { withAlpha } from './color.js';
 import {
   FOLD_KEY,
   forgetViewMenu,
@@ -899,7 +900,7 @@ export default class Flock extends View {
             .flex()
             .items_center()
             .rounded(5)
-            .bg(`${t.blocked}26`)
+            .bg(withAlpha(t.blocked, 0.15))
             .text_size(10.5)
             .font_semibold()
             .text_color(t.blocked)
