@@ -40,12 +40,14 @@ import {
   focusedRows,
   machineName,
   machineOf,
+  markStatus,
   nextNeedingYou,
-  rowStatus,
+  shownHelpers,
   STATUS_NAMES,
   STATUSES,
   TUCKS,
 } from './model.js';
+import { goTo, helperRow, railRows } from './rows.js';
 import {
   chip,
   countMarks,
@@ -111,101 +113,6 @@ const toggleStatus = (status) => {
   });
 };
 
-// The folded sidebar: one row per agent, a line between machines.
-const railRows = (ctx, result) => {
-  const { t } = ctx;
-  const rows = [
-    ...result.pinned,
-    ...result.groups.flatMap((g) => [
-      ...(g.children ?? [g]).flatMap((c) => c.rows),
-      ...g.tucked,
-    ]),
-  ];
-  return rows.map((row, i) => {
-    const { agent } = row;
-    const pic = programIcon(agent.program, 14, t.foreground);
-    return hFlex()
-      .id(`r-${agent.address}`)
-      .flex_none()
-      .h(26)
-      .mx(4)
-      .gap(4)
-      .justify_center()
-      .items_center()
-      .rounded(6)
-      .when(agent.focused, (el) => el.bg(t.selected))
-      .hover((s) => s.bg(t.hover))
-      .tooltip(
-        [row.name, agent.space_name, machineName(machineOf(agent))].join(' · '),
-      )
-      .on_click(() => run('pane.focus', { pane: agent.pane }))
-      .child(
-        pic ??
-          div()
-            .text_size(11)
-            .text_color(t.muted)
-            .child(String(i + 1)),
-      )
-      .child(statusMark(t, rowStatus(row)));
-  });
-};
-
-const helperRow = (ctx, helper, depth) => {
-  const { t } = ctx;
-  const terminal = helper.terminal;
-  const listed = agents().some((a) => a.address === terminal.address);
-  const on = focused()?.terminal === terminal.address;
-  const pic = programIcon(terminal.program, 13, t.foreground);
-  return hFlex()
-    .id(`h-${terminal.address}`)
-    .flex_none()
-    .h(24)
-    .pl(26 + depth * 12)
-    .pr(6)
-    .items_center()
-    .rounded(7)
-    .text_size(12)
-    .when(on, (el) => el.bg(t.raised))
-    .cursor_pointer()
-    .hover((s) => s.bg(t.hover))
-    .on_click(() =>
-      listed
-        ? run('pane.focus', { terminal: terminal.address })
-        : run('terminal.peek', { terminal: terminal.address }),
-    )
-    .children(
-      helper.lines.map((line) =>
-        div()
-          .self_start()
-          .mt(-4)
-          .w(9)
-          .h(16)
-          .mr(4)
-          .flex_none()
-          .when(Boolean(line), (el) => el.border_l(1.5).border_color(t.input))
-          .when(line === 'end' || line === 'mid', (el) =>
-            el.border_b(1.5).rounded_bl(6),
-          ),
-      ),
-    )
-    .when(Boolean(pic), (el) => el.child(div().mr(6).child(pic)))
-    .child(
-      div()
-        .flex_1()
-        .truncate()
-        .text_color(on ? t.foreground : t.muted)
-        .child(
-          String(
-            terminal.name ||
-              terminal.template ||
-              terminal.program?.name ||
-              terminal.address,
-          ),
-        ),
-    )
-    .child(statusMark(t, helper.status));
-};
-
 // The filter chips: one per status, and one per machine when there are
 // several. A struck-through chip hides its rows.
 const chips = (t, result) => {
@@ -257,6 +164,8 @@ export default class Flock extends View {
     const stale = idle && row.since !== null && now - row.since > STALE_MS;
     const hovered = this.hovered === agent.address;
     const picked = Boolean(this.query) && this.picked() === agent.address;
+    const mark = markStatus(row, this.helpersOf(row));
+    const isWaiting = mark === 'blocked' && agent.status !== 'blocked';
     const pic = programIcon(agent.program, 15, t.foreground);
     return hFlex()
       .id(`a-${agent.address}`)
@@ -278,7 +187,12 @@ export default class Flock extends View {
         later.notify();
       })
       .tooltip(
-        [row.name, agent.space_name, machineName(machineOf(agent))]
+        [
+          row.name,
+          agent.space_name,
+          machineName(machineOf(agent)),
+          isWaiting && 'a helper needs you',
+        ]
           .filter(Boolean)
           .join(' · '),
       )
@@ -326,7 +240,9 @@ export default class Flock extends View {
           div().flex_none().text_size(10).text_color(t.dim).child(row.machine),
         ),
       )
-      .when(row.helpers.length > 0, (el) => el.child(this.helperFold(t, row)))
+      .when(ctx.view.helpers && row.helpers.length > 0, (el) =>
+        el.child(this.helperFold(t, row)),
+      )
       .when(hovered, (el) => el.child(this.pinButton(t, agent)))
       .when(!hovered && row.since !== null, (el) =>
         el.child(
@@ -337,15 +253,15 @@ export default class Flock extends View {
             .child(ago(now - row.since)),
         ),
       )
-      .child(statusMark(t, agent.status));
+      .child(statusMark(t, mark));
   }
 
-  // An agent's row, then its helpers unless folded.
+  // An agent's row, then its helpers; folded, only the one you're on.
   agentRows(ctx, row, depth) {
-    const rows = [this.agentRow(ctx, row, depth)];
-    return row.helpers.length === 0 || this.folded.has(`h:${row.agent.address}`)
-      ? rows
-      : [...rows, ...row.helpers.map((h) => helperRow(ctx, h, depth))];
+    return [
+      this.agentRow(ctx, row, depth),
+      ...this.helpersOf(row).map((h) => helperRow(ctx, h, depth)),
+    ];
   }
 
   // A "fold every group" from the view menu, once per request.
@@ -427,9 +343,7 @@ export default class Flock extends View {
       if (!this.query) out.push(this.tuckRow(ctx, { depth, node, open }));
       // Collapsed, the agent you're on still shows, under the row, so going
       // to one doesn't move it.
-      const rows = open
-        ? node.tucked
-        : node.tucked.filter((row) => row.agent.focused);
+      const rows = open ? node.tucked : node.tucked.filter((row) => row.here);
       out.push(...rows.flatMap((row) => this.agentRows(ctx, row, depth)));
     }
     return out;
@@ -529,6 +443,14 @@ export default class Flock extends View {
       .when(!open, (el) => el.child(String(row.helpers.length)));
   }
 
+  helpersOf(row) {
+    return shownHelpers(row, {
+      folded:
+        this.result.view.helpers && this.folded.has(`h:${row.agent.address}`),
+      on: focused()?.terminal ?? null,
+    });
+  }
+
   hiddenNote(t, result) {
     return hFlex()
       .id('flock-hidden')
@@ -623,13 +545,18 @@ export default class Flock extends View {
 
   jumpToNeedingYou() {
     if (!this.result) return;
-    const at = focused()?.terminal ?? null;
-    // Going to a helper without a pane may leave the focus where it was; the
-    // next one then comes after that helper.
+    const here = focused();
+    const at = here?.terminal ?? null;
+    // Peeking at a helper without a pane may leave the focus where it was;
+    // the next one then comes after that helper.
     const current = this.jump?.from === at ? this.jump.to : at;
     const target = nextNeedingYou(this.result, current);
+    if (!target) return;
+    // A peek opened by the last jump would cover the next agent.
+    const isPeek = at !== null && here.pane === null && this.jump?.to === at;
+    if (isPeek && target !== at) run('overlay.close');
     this.jump = { from: at, to: target };
-    if (target) run('agent.focus', { terminal: target });
+    goTo(target);
   }
 
   machineKeys() {
@@ -679,6 +606,7 @@ export default class Flock extends View {
     const result = arrange({
       agents: list,
       now,
+      on: focused()?.terminal ?? null,
       panes: panes(),
       query: this.query,
       sinceOf: (a) => a.since ?? this.seen[a.address]?.at ?? null,
@@ -694,7 +622,7 @@ export default class Flock extends View {
     }
     const zoom = Number(settings()?.zoom) || 1;
     const narrow = this.width !== null && this.width / zoom < NARROW_PX;
-    const ctx = { now, t };
+    const ctx = { now, t, view: result.view };
 
     return vFlex()
       .id('flock')
@@ -744,7 +672,7 @@ export default class Flock extends View {
       };
       out.push(this.header(ctx, node));
       const rows = this.isFolded('pinned')
-        ? result.pinned.filter((row) => row.agent.focused)
+        ? result.pinned.filter((row) => row.here)
         : result.pinned;
       out.push(...rows.flatMap((row) => this.agentRows(ctx, row, 0)));
     }
