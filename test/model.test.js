@@ -472,6 +472,19 @@ describe('arrange: finding an agent', () => {
     assert.equal(markOf({}, true), 'blocked');
     // The helper's own row shows it.
     assert.equal(markOf({}), 'working');
+    // Working helpers too, but a finished one is no news.
+    for (const [status, mark] of [
+      ['working', 'working'],
+      ['done', 'idle'],
+    ]) {
+      const { groups } = arrange({
+        agents: [agent('t1', { status: 'idle' })],
+        now: NOW,
+        terminals: [{ ...terminals[0], status }],
+        view: { helpers: false, inner: 'none' },
+      });
+      assert.equal(markStatus(groups[0].rows[0], []), mark);
+    }
   });
 
   test("a helper you're on keeps itself and its agent in sight", () => {
@@ -497,6 +510,7 @@ describe('arrange: finding an agent', () => {
     assert.equal(shown.helpers.length, 2);
     const kept = shownHelpers(shown, { folded: true, on: 'h2' });
     assert.equal(kept.length, 1);
+    assert.deepEqual(kept[0].lines, ['end']);
   });
 
   test('a pinned helper is one stop, so the ones after it are reached', () => {

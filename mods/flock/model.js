@@ -448,6 +448,19 @@ const flatRows = (nodes) =>
       : [...node.rows, ...node.tucked],
   );
 
+// The most urgent of an agent's helpers; one that is done is no news.
+const helperRankOf = (helpers) =>
+  Math.max(
+    0,
+    ...helpers.map((h) => RANK[h.status === 'done' ? 'idle' : h.status] ?? 0),
+  );
+
+// The one helper the person is on, drawn on its own.
+const onlyHelper = (helpers, on) =>
+  helpers
+    .filter((h) => h.terminal.address === on)
+    .map((h) => ({ ...h, lines: ['end'] }));
+
 // Each agent as a row, with its helpers and its urgency: its own status, or a
 // helper's when that is more urgent (a helper's "done" is no news). `nested`:
 // a helper with a pane of its own, which an agent's tree has too.
@@ -470,15 +483,11 @@ const toRows = ({ agents, on, sinceOf, terminals, view }) => {
       ...h,
       status: helperStatus(h.terminal, listed),
     }));
-    const helperRank = Math.max(
-      0,
-      ...helpers.map((h) => RANK[h.status === 'done' ? 'idle' : h.status] ?? 0),
-    );
     const isOn = (h) => h.terminal.address === on;
     return {
       agent,
       // With helpers switched off, only the one the person is on.
-      helpers: view.helpers ? helpers : helpers.filter(isOn),
+      helpers: view.helpers ? helpers : onlyHelper(helpers, on),
       // The person is on it or on one of its helpers.
       here: agent.focused || agent.address === on || helpers.some(isOn),
       index,
@@ -491,9 +500,10 @@ const toRows = ({ agents, on, sinceOf, terminals, view }) => {
           .map((h) => h.terminal.address),
       ],
       nested: nested.has(agent.address),
-      rank: Math.max(RANK[agent.status] ?? 0, helperRank),
+      rank: Math.max(RANK[agent.status] ?? 0, helperRankOf(helpers)),
       since: sinceOf(agent),
       spaceOrder: spaceOrder.get(agent.space),
+      tree: helpers,
     };
   });
 };
@@ -599,16 +609,15 @@ export const arrange = ({
 // An agent's helpers as its rows show them: all of them, or folded, the one
 // the person is on.
 export const shownHelpers = (row, { folded, on }) =>
-  folded ? row.helpers.filter((h) => h.terminal.address === on) : row.helpers;
+  folded ? onlyHelper(row.helpers, on) : row.helpers;
 
-// The status a row's mark shows: its own, or "needs you" for a helper that
-// does and isn't shown under it.
+// The status a row's mark shows: its own, or a more urgent one of a helper
+// that isn't shown under it.
 export const markStatus = (row, shown) => {
-  const own = row.agent.address;
-  const drawn = new Set([own, ...shown.map((h) => h.terminal.address)]);
-  return row.needing.some((address) => !drawn.has(address))
-    ? 'blocked'
-    : row.agent.status;
+  const drawn = new Set(shown.map((h) => h.terminal.address));
+  const hidden = row.tree.filter((h) => !drawn.has(h.terminal.address));
+  const rank = Math.max(RANK[row.agent.status] ?? 0, helperRankOf(hidden));
+  return rowStatus({ ...row, rank });
 };
 
 // The next agent that needs the person after `current`, those a filter or

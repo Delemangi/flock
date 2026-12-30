@@ -68,6 +68,12 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
+// What a row's mark says when it is a helper's.
+const HELPER_NEWS = {
+  blocked: 'a helper needs you',
+  working: 'a helper is working',
+};
+
 const loadJson = (key, fallback) => {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -160,12 +166,11 @@ export default class Flock extends View {
   agentRow(ctx, row, depth) {
     const { now, t } = ctx;
     const { agent } = row;
-    const idle = agent.status === 'idle' && !agent.focused;
+    const mark = markStatus(row, this.helpersOf(row));
+    const idle = mark === 'idle' && !row.here;
     const stale = idle && row.since !== null && now - row.since > STALE_MS;
     const hovered = this.hovered === agent.address;
     const picked = Boolean(this.query) && this.picked() === agent.address;
-    const mark = markStatus(row, this.helpersOf(row));
-    const isWaiting = mark === 'blocked' && agent.status !== 'blocked';
     const pic = programIcon(agent.program, 15, t.foreground);
     return hFlex()
       .id(`a-${agent.address}`)
@@ -191,7 +196,7 @@ export default class Flock extends View {
           row.name,
           agent.space_name,
           machineName(machineOf(agent)),
-          isWaiting && 'a helper needs you',
+          mark !== agent.status && HELPER_NEWS[mark],
         ]
           .filter(Boolean)
           .join(' · '),
@@ -545,16 +550,12 @@ export default class Flock extends View {
 
   jumpToNeedingYou() {
     if (!this.result) return;
-    const here = focused();
-    const at = here?.terminal ?? null;
+    const at = focused()?.terminal ?? null;
     // Peeking at a helper without a pane may leave the focus where it was;
     // the next one then comes after that helper.
     const current = this.jump?.from === at ? this.jump.to : at;
     const target = nextNeedingYou(this.result, current);
     if (!target) return;
-    // A peek opened by the last jump would cover the next agent.
-    const isPeek = at !== null && here.pane === null && this.jump?.to === at;
-    if (isPeek && target !== at) run('overlay.close');
     this.jump = { from: at, to: target };
     goTo(target);
   }

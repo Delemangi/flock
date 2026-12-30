@@ -28,7 +28,7 @@ export const railRows = (ctx, result) => {
       .justify_center()
       .items_center()
       .rounded(6)
-      .when(agent.focused, (el) => el.bg(t.selected))
+      .when(row.here, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .tooltip(
         [row.name, agent.space_name, machineName(machineOf(agent))].join(' · '),
@@ -45,12 +45,28 @@ export const railRows = (ctx, result) => {
   });
 };
 
+// The helper Flock last peeked at. Module scope is shared by every copy.
+const peeked = { terminal: null };
+
 // Goes to an agent or a helper. A helper without a pane of its own can't be
-// focused, only peeked at.
-export const goTo = (terminal) =>
-  agents().some((a) => a.address === terminal)
-    ? run('agent.focus', { terminal })
-    : run('terminal.peek', { terminal });
+// focused, only peeked at; that peek closes before going on, as it would cover
+// what comes next.
+export const goTo = (terminal) => {
+  const here = focused();
+  const isPeeking =
+    peeked.terminal !== null &&
+    here?.terminal === peeked.terminal &&
+    here.pane === null;
+  if (isPeeking && terminal === peeked.terminal) return;
+  if (isPeeking) run('overlay.close');
+  peeked.terminal = null;
+  if (agents().some((a) => a.address === terminal)) {
+    run('agent.focus', { terminal });
+    return;
+  }
+  peeked.terminal = terminal;
+  run('terminal.peek', { terminal });
+};
 
 export const helperRow = (ctx, helper, depth) => {
   const { t } = ctx;
