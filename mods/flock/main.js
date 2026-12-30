@@ -9,6 +9,7 @@ import {
   window as appWindow,
   checking,
   focused,
+  layout,
   machines as machineStates,
   nextCommand,
   panes,
@@ -17,12 +18,14 @@ import {
   setAgentOrder,
   settings,
   shared,
+  spaces,
   terminals,
   theme,
 } from 'herdr';
 
 import { placement, useFlock, useHerdrAgents } from './actions.js';
 import { withAlpha } from './color.js';
+import { columnOf } from './layout.js';
 import {
   FOLD_KEY,
   forgetViewMenu,
@@ -38,7 +41,7 @@ import {
   ago,
   arrange,
   focusedRows,
-  machineName,
+  loneHelpers,
   machineOf,
   markStatus,
   nextNeedingYou,
@@ -47,7 +50,7 @@ import {
   STATUSES,
   TUCKS,
 } from './model.js';
-import { goTo, helperRow, railRows } from './rows.js';
+import { goTo, helperRow, railRows, rowTip } from './rows.js';
 import {
   chip,
   countMarks,
@@ -68,11 +71,10 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
-// What a row's mark says when it is a helper's.
-const HELPER_NEWS = {
-  blocked: 'a helper needs you',
-  working: 'a helper is working',
-};
+// The most a row's space or tab takes, so its name has the rest.
+const DETAIL_PX = 90;
+// The sidebar's width when a search unfolds it and Herdr has none saved.
+const SIDEBAR_PX = 268;
 
 const loadJson = (key, fallback) => {
   try {
@@ -140,7 +142,7 @@ const chips = (t, result) => {
       ? machines.map((m) =>
           chip(t, {
             id: `chip-m-${m.key || 'local'}`,
-            label: `${m.label} ${m.count}`,
+            label: m.count > 0 ? `${m.label} ${m.count}` : m.label,
             name: m.label,
             on: !v.hiddenMachines.includes(m.key),
             onClick: () => toggleMachine(m.key),
@@ -169,7 +171,8 @@ export default class Flock extends View {
     const mark = markStatus(row, this.helpersOf(row));
     const idle = mark === 'idle' && !row.here;
     const stale = idle && row.since !== null && now - row.since > STALE_MS;
-    const hovered = this.hovered === agent.address;
+    // A helper without a pane can't be pinned.
+    const canPin = this.hovered === agent.address && Boolean(agent.pane);
     const picked = Boolean(this.query) && this.picked() === agent.address;
     const pic = programIcon(agent.program, 15, t.foreground);
     return hFlex()
@@ -191,17 +194,8 @@ export default class Flock extends View {
         else if (this.hovered === agent.address) this.hovered = null;
         later.notify();
       })
-      .tooltip(
-        [
-          row.name,
-          agent.space_name,
-          machineName(machineOf(agent)),
-          mark !== agent.status && HELPER_NEWS[mark],
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      )
-      .on_click(() => run('pane.focus', { pane: agent.pane }))
+      .tooltip(rowTip(ctx, row, mark))
+      .on_click(() => goTo(agent.address))
       .on_mouse_down('right', () =>
         openMenu({
           address: agent.address,
@@ -222,17 +216,16 @@ export default class Flock extends View {
           .child(
             div()
               .min_w(0)
-              // Room for the space or tab after it.
-              .when(Boolean(row.detail), (el) => el.max_w(115))
               .truncate()
               .text_color(idle ? t.muted : t.foreground)
               .child(row.name),
           )
           .when(Boolean(row.detail), (el) =>
             el.child(
+              // The name gives way first, down to what this leaves it.
               div()
-                .flex_1()
-                .min_w(0)
+                .flex_none()
+                .max_w(DETAIL_PX)
                 .truncate()
                 .text_size(11.5)
                 .text_color(t.dim)
@@ -248,8 +241,8 @@ export default class Flock extends View {
       .when(ctx.view.helpers && row.helpers.length > 0, (el) =>
         el.child(this.helperFold(t, row)),
       )
-      .when(hovered, (el) => el.child(this.pinButton(t, agent)))
-      .when(!hovered && row.since !== null, (el) =>
+      .when(canPin, (el) => el.child(this.pinButton(t, agent)))
+      .when(!canPin && row.since !== null, (el) =>
         el.child(
           div()
             .flex_none()
@@ -306,6 +299,10 @@ export default class Flock extends View {
     this.pick = 0;
     this.searching = false;
     this.input.blur();
+    this.focusSoon = false;
+    // Folded again if the search unfolded it.
+    if (this.rail) run('layout.resize', this.rail);
+    this.rail = null;
   }
 
   command(name) {
@@ -406,7 +403,7 @@ export default class Flock extends View {
           .flex_none()
           .text_size(10.5)
           .text_color(t.dim)
-          .child(String(node.total)),
+          .when(node.total > 0, (el) => el.child(String(node.total))),
       )
       .when(offline, (el) =>
         el.child(
@@ -498,6 +495,8 @@ export default class Flock extends View {
     this.foldAt = Date.now();
     this.query = '';
     this.pick = 0;
+    this.rail = null;
+    this.focusSoon = false;
     this.searching = false;
     this.hovered = null;
     this.jump = null;
@@ -513,10 +512,9 @@ export default class Flock extends View {
       // Nothing typed, nothing highlighted.
       if (!this.query) return;
       const picked = this.picked();
-      const agent = agents().find((a) => a.address === picked);
-      if (!agent) return;
+      if (!picked) return;
       this.closeSearch();
-      run('pane.focus', { pane: agent.pane });
+      goTo(picked);
       later.notify();
     });
     if (checking()) return;
@@ -548,6 +546,10 @@ export default class Flock extends View {
     return !this.query && this.folded.has(id);
   }
 
+  isNarrow() {
+    return this.width !== null && this.layoutWidth() < NARROW_PX;
+  }
+
   jumpToNeedingYou() {
     if (!this.result) return;
     const at = focused()?.terminal ?? null;
@@ -560,11 +562,26 @@ export default class Flock extends View {
     goTo(target);
   }
 
+  // The pane's width in the layout's pixels, before zoom.
+  layoutWidth() {
+    return this.width / (Number(settings()?.zoom) || 1);
+  }
+
   machineKeys() {
     return (this.result?.machines ?? []).map((m) => m.key);
   }
 
   openSearch() {
+    // A folded sidebar has no room for the box, so it unfolds meanwhile.
+    if (this.isNarrow()) {
+      const id = columnOf(layout());
+      if (!id) return;
+      this.rail = { id, px: Math.round(this.layoutWidth()) };
+      run('layout.resize', { id, px: shared('sidebar.width') ?? SIDEBAR_PX });
+      this.focusSoon = true;
+      this.searching = true;
+      return;
+    }
     this.searching = true;
     this.input.focus();
   }
@@ -601,17 +618,28 @@ export default class Flock extends View {
     if (this.menu === 'group') return groupMenu(t);
     if (this.overlay) return this.setup(t);
 
-    const list = agents();
+    const on = focused()?.terminal ?? null;
+    const known = {
+      agents: agents(),
+      on,
+      panes: panes(),
+      spaces: spaces(),
+      terminals: terminals(),
+    };
+    const list = [...known.agents, ...loneHelpers(known)];
     const now = Date.now();
     this.track(list, now);
     const result = arrange({
       agents: list,
       now,
-      on: focused()?.terminal ?? null,
-      panes: panes(),
+      offline: machineStates()
+        .filter((m) => m.name && m.layout === 'unavailable')
+        .map((m) => m.name),
+      on,
+      panes: known.panes,
       query: this.query,
       sinceOf: (a) => a.since ?? this.seen[a.address]?.at ?? null,
-      terminals: terminals(),
+      terminals: known.terminals,
       view: view(),
     });
     this.result = result;
@@ -621,8 +649,7 @@ export default class Flock extends View {
       this.lastOrder = order;
       setAgentOrder(result.order);
     }
-    const zoom = Number(settings()?.zoom) || 1;
-    const narrow = this.width !== null && this.width / zoom < NARROW_PX;
+    const narrow = this.isNarrow();
     const ctx = { now, t, view: result.view };
 
     return vFlex()
@@ -633,6 +660,11 @@ export default class Flock extends View {
       .text_size(13)
       .on_size_change((size, later) => {
         this.width = size.width;
+        // The search box can take the keyboard once there is room for it.
+        if (this.focusSoon && !this.isNarrow()) {
+          this.focusSoon = false;
+          this.input.focus();
+        }
         later.notify();
       })
       .when(!narrow, (el) => el.children(this.top(t, result)))
@@ -650,7 +682,7 @@ export default class Flock extends View {
 
   rows(ctx, result) {
     const { t } = ctx;
-    if (result.total === 0) {
+    if (result.total === 0 && result.groups.length === 0) {
       return [
         div()
           .px(8)

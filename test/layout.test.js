@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  columnOf,
   copyName,
   hasFlock,
   hasHerdrAgents,
@@ -79,6 +80,21 @@ test("Herdr's pane comes back exactly", () => {
     assert.deepEqual(back, make());
   }
   assert.equal(withoutFlock(panels()), null);
+});
+
+test('the column Flock is in, to unfold it', () => {
+  const flock = { content: { mod: 'flock' }, id: 'agents', type: 'block' };
+  const lists = { children: [flock], id: 'lists', type: 'column' };
+  const side = {
+    children: [lists],
+    id: 'side',
+    size: { px: 60 },
+    type: 'column',
+  };
+  const tree = { children: [side, { id: 'work' }], id: 'root', type: 'row' };
+  assert.equal(columnOf(tree), 'side');
+  assert.equal(columnOf({ ...tree, children: [flock] }), null);
+  assert.equal(columnOf(null), null);
 });
 
 test('no Agents pane, no change', () => {

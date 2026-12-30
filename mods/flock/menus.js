@@ -242,11 +242,17 @@ const machineItems = (t, { machine, machines = [] }) => {
   ];
 };
 
+// How many rows a menu has without the machine filters. A helper without a
+// pane can only be peeked at.
+const baseRows = (menu, pane) => {
+  if (menu !== 'row') return 2;
+  return pane ? 4 : 1;
+};
+
 // A row's or a group's menu's height: its rows (24 px) and the panel's padding,
 // as in viewMenuHeight. `given` is its props.
-const menuHeight = ({ machine, machines, menu }) =>
-  ((menu === 'row' ? 4 : 2) + (offersMachine(machine, machines) ? 2 : 0)) * 24 +
-  16;
+const menuHeight = ({ machine, machines, menu, pane }) =>
+  (baseRows(menu, pane) + (offersMachine(machine, machines) ? 2 : 0)) * 24 + 16;
 
 const MENU_WIDTH = 220;
 
@@ -267,14 +273,17 @@ const act = (name, args) => () => {
 
 export const rowMenu = (t) => {
   const p = props();
+  const hasPane = Boolean(p.pane);
   return panel(t)
-    .child(
-      item(t, {
-        iconName: 'terminal',
-        id: 'go',
-        label: 'Go to agent',
-        onClick: act('pane.focus', { pane: p.pane }),
-      }),
+    .when(hasPane, (el) =>
+      el.child(
+        item(t, {
+          iconName: 'terminal',
+          id: 'go',
+          label: 'Go to agent',
+          onClick: act('pane.focus', { pane: p.pane }),
+        }),
+      ),
     )
     .child(
       item(t, {
@@ -284,24 +293,27 @@ export const rowMenu = (t) => {
         onClick: act('terminal.peek', { terminal: p.address }),
       }),
     )
-    .child(
-      item(t, {
-        iconName: p.pinned ? 'pin-off' : 'pin',
-        id: 'pin',
-        label: p.pinned ? 'Unpin' : 'Pin to the top',
-        onClick: act('terminal.pin', {
-          pinned: !p.pinned,
-          terminal: p.address,
-        }),
-      }),
-    )
-    .child(
-      item(t, {
-        iconName: 'square-pen',
-        id: 'rename',
-        label: 'Rename…',
-        onClick: act('pane.rename', { pane: p.pane }),
-      }),
+    .when(hasPane, (el) =>
+      el
+        .child(
+          item(t, {
+            iconName: p.pinned ? 'pin-off' : 'pin',
+            id: 'pin',
+            label: p.pinned ? 'Unpin' : 'Pin to the top',
+            onClick: act('terminal.pin', {
+              pinned: !p.pinned,
+              terminal: p.address,
+            }),
+          }),
+        )
+        .child(
+          item(t, {
+            iconName: 'square-pen',
+            id: 'rename',
+            label: 'Rename…',
+            onClick: act('pane.rename', { pane: p.pane }),
+          }),
+        ),
     )
     .children(machineItems(t, p));
 };

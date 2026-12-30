@@ -6,8 +6,9 @@ A [Herdr](https://herdr.dev) mod that takes the place of Herdr's Agents pane
 and keeps many agents on many machines easy to tell apart:
 
 - **Grouped by machine, then space.** This computer comes first, then each
-  machine by name. A machine Herdr can't reach says "offline". Group by space,
-  program or status instead, with or without a second level.
+  machine by name. A machine Herdr can't reach says "offline", and stays in
+  the list even when none of its agents are known. Group by space, program or
+  status instead, with or without a second level.
 - **Quiet agents out of the way.** Agents idle for over an hour (or a day, or
   never; your choice) go under one "4 agents idle for over an hour" row at the end of
   their machine, so spaces where nothing is going on take no room. Going to
@@ -24,7 +25,8 @@ and keeps many agents on many machines easy to tell apart:
   machine and status. A search also shows matches in folded groups and
   collapsed idle agents; ↑ and ↓ pick one, Enter goes to it and puts the box
   away, and so does Escape without going anywhere. The chips never hide the
-  agent you're on or pinned agents.
+  agent you're on or pinned agents. On a folded sidebar, a search unfolds it
+  until you're done.
 - **Counts at a glance.** Each machine's header shows how many agents need
   you, work, or finished; a folded space shows its own. A folded group still
   shows the agent you're on.
@@ -34,8 +36,9 @@ and keeps many agents on many machines easy to tell apart:
   several machines, show only its machine or hide it. Right-click a machine
   for the machine filters and to fold or unfold every group.
 - **Helpers** (sub-agents) show under their agent, with tree lines, and fold
-  away. A helper that needs you lifts its agent to the top, and its
-  agent's row shows the "!" while the helper itself is folded away or hidden.
+  away. A helper that needs you lifts its agent to the top, and its agent's
+  row shows the "!" while the helper itself is folded away or hidden. One
+  started from a plain terminal, not by an agent, gets a row of its own.
 
 The order Flock draws is the order Herdr's "next agent" and "previous agent"
 keys follow. On a sidebar folded to its rail, Flock shows each agent's icon
@@ -89,6 +92,9 @@ instead. Folded groups are remembered per pane.
 | Filter agents                       | opens the search box (again: puts it away)       |
 | Show or hide idle agents            | toggles the Idle chip                            |
 | Group and order agents              | opens the view menu (again: closes it)           |
+
+Herdr unloads Flock while the sidebar is hidden, so these work only while it is
+shown or folded to its rail.
 
 Bind any of them in `keys.json` as `flock:<command>` (`next`, `search`,
 `idle`, `view`), for example `"ctrl-shift-n": "flock:next"`.

@@ -3,8 +3,62 @@ import { h_flex as hFlex } from 'gpui-base';
 import { div } from 'gpui-kit';
 import { agents, focused, run } from 'herdr';
 
-import { machineName, machineOf, rowStatus } from './model.js';
+import {
+  agentTitle,
+  ago,
+  machineName,
+  machineOf,
+  rowStatus,
+  STATUS_NAMES,
+} from './model.js';
 import { programIcon, statusMark } from './widgets.js';
+
+// The helper Flock last peeked at. Module scope is shared by every copy.
+const peeked = { terminal: null };
+
+// Goes to an agent or a helper. A helper without a pane of its own can't be
+// focused, only peeked at; that peek closes before going on, as it would cover
+// what comes next.
+export const goTo = (terminal) => {
+  const here = focused();
+  const isPeeking =
+    peeked.terminal !== null &&
+    here?.terminal === peeked.terminal &&
+    here.pane === null;
+  if (isPeeking && terminal === peeked.terminal) return;
+  if (isPeeking) run('overlay.close');
+  peeked.terminal = null;
+  if (agents().some((a) => a.address === terminal)) {
+    run('agent.focus', { terminal });
+    return;
+  }
+  peeked.terminal = terminal;
+  run('terminal.peek', { terminal });
+};
+
+// What a row's mark says when it is a helper's.
+const HELPER_NEWS = {
+  blocked: 'a helper needs you',
+  working: 'a helper is working',
+};
+
+// A row's tooltip: what it is, its own title when the row has another name,
+// its status and for how long, and what its mark says about a helper.
+export const rowTip = ({ now }, row, mark) => {
+  const { agent, since } = row;
+  const title = agentTitle(agent);
+  const status = STATUS_NAMES[agent.status];
+  return [
+    row.name,
+    title !== row.name && title,
+    agent.space_name,
+    machineName(machineOf(agent)),
+    since === null ? status : `${status} for ${ago(now - since)}`,
+    mark !== agent.status && HELPER_NEWS[mark],
+  ]
+    .filter(Boolean)
+    .join(' · ');
+};
 
 // The folded sidebar: one row per agent, a line between machines.
 export const railRows = (ctx, result) => {
@@ -30,10 +84,8 @@ export const railRows = (ctx, result) => {
       .rounded(6)
       .when(row.here, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
-      .tooltip(
-        [row.name, agent.space_name, machineName(machineOf(agent))].join(' · '),
-      )
-      .on_click(() => run('pane.focus', { pane: agent.pane }))
+      .tooltip(rowTip(ctx, row, rowStatus(row)))
+      .on_click(() => goTo(agent.address))
       .child(
         pic ??
           div()
@@ -43,29 +95,6 @@ export const railRows = (ctx, result) => {
       )
       .child(statusMark(t, rowStatus(row)));
   });
-};
-
-// The helper Flock last peeked at. Module scope is shared by every copy.
-const peeked = { terminal: null };
-
-// Goes to an agent or a helper. A helper without a pane of its own can't be
-// focused, only peeked at; that peek closes before going on, as it would cover
-// what comes next.
-export const goTo = (terminal) => {
-  const here = focused();
-  const isPeeking =
-    peeked.terminal !== null &&
-    here?.terminal === peeked.terminal &&
-    here.pane === null;
-  if (isPeeking && terminal === peeked.terminal) return;
-  if (isPeeking) run('overlay.close');
-  peeked.terminal = null;
-  if (agents().some((a) => a.address === terminal)) {
-    run('agent.focus', { terminal });
-    return;
-  }
-  peeked.terminal = terminal;
-  run('terminal.peek', { terminal });
 };
 
 export const helperRow = (ctx, helper, depth) => {

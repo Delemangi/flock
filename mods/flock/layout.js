@@ -79,6 +79,22 @@ export const withoutFlock = (tree) => {
   }));
 };
 
+// The id of the column Flock is in, the one a width can be set on, or null.
+export const columnOf = (tree) => {
+  let found = null;
+  const visit = (node, column) => {
+    if (!node || typeof node !== 'object') return;
+    if (isFlock(node)) found ??= column;
+    for (const child of childrenOf(node)) {
+      const isColumn =
+        node.type === 'row' && child?.id && Number.isFinite(child.size?.px);
+      visit(child, isColumn ? child.id : column);
+    }
+  };
+  visit(tree, null);
+  return found;
+};
+
 // Layouts Herdr ships and replaces on every start; `layout.set` changes only
 // their clicks, so Flock goes into a personal copy of them.
 const SHIPPED = new Set(['main', 'terminals', 'win98']);
