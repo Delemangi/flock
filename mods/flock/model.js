@@ -447,8 +447,8 @@ const flatRows = (nodes) =>
   );
 
 // Each agent as a row, with its helpers and its urgency: its own status, or a
-// helper's when that is more urgent (a helper's "done" is no news). Kept
-// helpers that a tree shows get no row of their own unless pinned.
+// helper's when that is more urgent (a helper's "done" is no news). `nested`:
+// a helper with a pane of its own, which an agent's tree has too.
 const toRows = ({ agents, sinceOf, terminals, view }) => {
   const listed = new Map(agents.map((a) => [a.address, a.status]));
   const trees = new Map(
@@ -463,36 +463,33 @@ const toRows = ({ agents, sinceOf, terminals, view }) => {
   for (const a of agents) {
     if (!spaceOrder.has(a.space)) spaceOrder.set(a.space, spaceOrder.size);
   }
-  return agents
-    .filter((a) => a.pinned || !nested.has(a.address))
-    .map((agent, index) => {
-      const helpers = (trees.get(agent.address) ?? []).map((h) => ({
-        ...h,
-        status: helperStatus(h.terminal, listed),
-      }));
-      const helperRank = Math.max(
-        0,
-        ...helpers.map(
-          (h) => RANK[h.status === 'done' ? 'idle' : h.status] ?? 0,
-        ),
-      );
-      return {
-        agent,
-        helpers: view.helpers ? helpers : [],
-        index,
-        name: agentName(agent),
-        // Who in this row needs the person, by address: the agent, its helpers.
-        needing: [
-          ...(agent.status === 'blocked' ? [agent.address] : []),
-          ...helpers
-            .filter((h) => h.status === 'blocked')
-            .map((h) => h.terminal.address),
-        ],
-        rank: Math.max(RANK[agent.status] ?? 0, helperRank),
-        since: sinceOf(agent),
-        spaceOrder: spaceOrder.get(agent.space),
-      };
-    });
+  return agents.map((agent, index) => {
+    const helpers = (trees.get(agent.address) ?? []).map((h) => ({
+      ...h,
+      status: helperStatus(h.terminal, listed),
+    }));
+    const helperRank = Math.max(
+      0,
+      ...helpers.map((h) => RANK[h.status === 'done' ? 'idle' : h.status] ?? 0),
+    );
+    return {
+      agent,
+      helpers: view.helpers ? helpers : [],
+      index,
+      name: agentName(agent),
+      // Who in this row needs the person, by address: the agent, its helpers.
+      needing: [
+        ...(agent.status === 'blocked' ? [agent.address] : []),
+        ...helpers
+          .filter((h) => h.status === 'blocked')
+          .map((h) => h.terminal.address),
+      ],
+      nested: nested.has(agent.address),
+      rank: Math.max(RANK[agent.status] ?? 0, helperRank),
+      since: sinceOf(agent),
+      spaceOrder: spaceOrder.get(agent.space),
+    };
+  });
 };
 
 const passes = (row, view, query) => {
@@ -502,6 +499,35 @@ const passes = (row, view, query) => {
   if (agent.focused || agent.pinned) return true;
   if (view.hiddenMachines.includes(machineOf(agent))) return false;
   return !view.hiddenStatuses.includes(rowStatus(row));
+};
+
+// The rows to draw. A helper with a pane of its own gets a row when it is
+// pinned, or when a search finds it and not the agent it shows under.
+const keptRows = (all, view, query) => {
+  const kept = all.filter((row) => passes(row, view, query));
+  const own = kept.filter((row) => !row.nested || row.agent.pinned);
+  if (!String(query).trim()) return own;
+  const under = new Set(
+    own.flatMap((row) => row.helpers.map((h) => h.terminal.address)),
+  );
+  return kept.filter(
+    (row) => own.includes(row) || !under.has(row.agent.address),
+  );
+};
+
+// The rows as drawn: the pinned ones, then the rest in their groups.
+const sections = (rows, { now, places, view }) => {
+  const pinned = rows.filter((row) => row.agent.pinned);
+  tellApart(pinned, places);
+  const others = rows.filter((row) => !row.agent.pinned);
+  return {
+    groups: buildGroups(others, view, { now, places }).map((node) =>
+      mapRows(node, view),
+    ),
+    pinned: pinned
+      .toSorted(COMPARE[view.sort])
+      .map((row) => withText(row, { group: 'none', inner: 'none' })),
+  };
 };
 
 // The machines with agents, this computer first, each with its count.
@@ -521,8 +547,8 @@ const machineList = (agents) => {
 // Everything the pane draws, from Herdr's agents(), panes() and terminals():
 //   pinned: the pinned rows, first; groups: the rest, grouped;
 //   order: every shown agent's address in drawn order, for agent.next;
-//   needing: every address that needs the person, the shown ones first, in
-//   drawn order; counts / machines: what the filter chips offer; hidden: rows
+//   needing: every address that needs the person, in the order drawn without
+//   filters; counts / machines: what the filter chips offer; hidden: rows
 //   filtered out.
 export const arrange = ({
   agents = [],
@@ -534,41 +560,37 @@ export const arrange = ({
   view: given = DEFAULT_VIEW,
 } = {}) => {
   const view = normalizeView(given);
-  const rows = toRows({ agents, sinceOf, terminals, view });
-  const kept = rows.filter((row) => passes(row, view, query));
-  const places = placesOf(panes);
-  const pinned = kept.filter((row) => row.agent.pinned);
-  tellApart(pinned, places);
-  const pinnedRows = pinned
-    .toSorted(COMPARE[view.sort])
-    .map((row) => withText(row, { group: 'none', inner: 'none' }));
-  const groups = buildGroups(
-    kept.filter((row) => !row.agent.pinned),
-    view,
-    { now, places },
-  ).map((node) => mapRows(node, view));
-  const drawn = [...pinnedRows, ...flatRows(groups)];
-  const filtered = rows.filter((row) => !kept.includes(row));
-  // Once each: a pinned helper has a row of its own and one under its agent.
+  const context = { now, places: placesOf(panes), view };
+  const all = toRows({ agents, sinceOf, terminals, view });
+  const rows = all.filter((row) => !row.nested || row.agent.pinned);
+  const kept = keptRows(all, view, query);
+  const { groups, pinned } = sections(kept, context);
+  // In the order everything has without filters, so going to one a filter
+  // hides, which then shows, doesn't change what comes next. On copies: drawing
+  // marks the rows. Once each: a pinned helper is also under its agent.
+  const every = sections(
+    rows.map((row) => ({ ...row })),
+    context,
+  );
   const needing = new Set(
-    [...drawn, ...filtered].flatMap((row) => row.needing),
+    [...every.pinned, ...flatRows(every.groups)].flatMap((row) => row.needing),
   );
   return {
     counts: countStatuses(rows),
     groups,
-    hidden: rows.length - kept.length,
+    hidden: rows.filter((row) => !kept.includes(row)).length,
     machines: machineList(agents),
     needing: [...needing],
-    order: drawn.map((row) => row.agent.address),
-    pinned: pinnedRows,
+    order: [...pinned, ...flatRows(groups)].map((row) => row.agent.address),
+    pinned,
     total: rows.length,
     view,
   };
 };
 
-// The next agent that needs the person after `current` in drawn order, then
-// those a filter or a search leaves out, wrapping; its helpers count, by the
-// helper's own address. Null when none.
+// The next agent that needs the person after `current`, those a filter or
+// a search leaves out too, wrapping; its helpers count, by the helper's own
+// address. Null when none.
 export const nextNeedingYou = ({ needing }, current = null) => {
   if (needing.length === 0) return null;
   const at = needing.indexOf(current);

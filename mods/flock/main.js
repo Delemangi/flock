@@ -11,7 +11,6 @@ import {
   focused,
   machines as machineStates,
   nextCommand,
-  openOverlay,
   panes,
   props,
   run,
@@ -28,7 +27,7 @@ import {
   FOLD_KEY,
   forgetViewMenu,
   groupMenu,
-  menuHeight,
+  openMenu,
   openViewMenu,
   rowMenu,
   setView,
@@ -66,17 +65,6 @@ const REDRAW_MS = 60_000;
 const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
-
-const MENU_WIDTH = 220;
-
-const openMenu = (given) =>
-  openOverlay({
-    height: menuHeight(given),
-    kind: 'popup',
-    mod: 'flock',
-    props: given,
-    width: MENU_WIDTH,
-  });
 
 const loadJson = (key, fallback) => {
   try {
@@ -559,7 +547,11 @@ export default class Flock extends View {
         else setView({ hiddenMachines: [], hiddenStatuses: [] });
         later.notify();
       })
-      .child(`${result.hidden} hidden · Show all`);
+      .child(
+        this.query
+          ? `${result.hidden} not matching · Clear search`
+          : `${result.hidden} hidden · Show all`,
+      );
   }
 
   init(_props, cx) {
@@ -581,6 +573,7 @@ export default class Flock extends View {
     this.pick = 0;
     this.searching = false;
     this.hovered = null;
+    this.jump = null;
     this.width = null;
     this.lastOrder = '';
     this.input = InputState.new({ placeholder: 'Filter agents' });
@@ -630,7 +623,12 @@ export default class Flock extends View {
 
   jumpToNeedingYou() {
     if (!this.result) return;
-    const target = nextNeedingYou(this.result, focused()?.terminal ?? null);
+    const at = focused()?.terminal ?? null;
+    // Going to a helper without a pane may leave the focus where it was; the
+    // next one then comes after that helper.
+    const current = this.jump?.from === at ? this.jump.to : at;
+    const target = nextNeedingYou(this.result, current);
+    this.jump = { from: at, to: target };
     if (target) run('agent.focus', { terminal: target });
   }
 

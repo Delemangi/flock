@@ -244,9 +244,21 @@ const machineItems = (t, { machine, machines = [] }) => {
 
 // A row's or a group's menu's height: its rows (24 px) and the panel's padding,
 // as in viewMenuHeight. `given` is its props.
-export const menuHeight = ({ machine, machines, menu }) =>
+const menuHeight = ({ machine, machines, menu }) =>
   ((menu === 'row' ? 4 : 2) + (offersMachine(machine, machines) ? 2 : 0)) * 24 +
   16;
+
+const MENU_WIDTH = 220;
+
+// Opens a row's or a group's menu (`given` is its props).
+export const openMenu = (given) =>
+  openOverlay({
+    height: menuHeight(given),
+    kind: 'popup',
+    mod: 'flock',
+    props: given,
+    width: MENU_WIDTH,
+  });
 
 const act = (name, args) => () => {
   run(name, args);

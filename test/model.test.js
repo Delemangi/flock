@@ -408,15 +408,44 @@ describe('arrange: finding an agent', () => {
       arrange({ agents, now: NOW, terminals, ...options });
     const machine = needing({ view: { hiddenMachines: ['vps'] } });
     assert.equal(machine.counts.blocked, 3);
-    // The shown ones first.
     assert.deepEqual(machine.needing.toSorted(), ['h1', 't1', 'vps/t2']);
-    assert.equal(machine.needing.at(-1), 'vps/t2');
-    assert.equal(nextNeedingYou(machine, 'vps/t2'), machine.needing[0]);
     const status = needing({ view: { hiddenStatuses: ['blocked'] } });
     assert.equal(status.needing.length, 3);
     assert.equal(needing({ query: 'nothing' }).needing.length, 3);
     const quiet = needing({ view: { helpers: false } });
     assert.equal(quiet.needing.includes('h1'), true);
+  });
+
+  test('going through hidden ones reaches each, whichever shows meanwhile', () => {
+    const visited = [];
+    let current = null;
+    for (let i = 0; i < 3; i += 1) {
+      const on = current;
+      const agents = ['t1', 't2', 't3'].map((address) =>
+        agent(address, { focused: address === on, seq: 1, status: 'blocked' }),
+      );
+      const view = { hiddenStatuses: ['blocked'] };
+      current = nextNeedingYou(arrange({ agents, now: NOW, view }), on);
+      visited.push(current);
+    }
+    assert.deepEqual(visited.toSorted(), ['t1', 't2', 't3']);
+  });
+
+  test('a search finds a helper with a pane, once', () => {
+    const agents = [
+      agent('t1', { title: 'fix login' }),
+      agent('h1', { title: 'run tests' }),
+    ];
+    const terminals = [{ address: 'h1', parent: 't1', state: 'live' }];
+    const find = (query, helpers) =>
+      arrange({ agents, now: NOW, query, terminals, view: { helpers } });
+    assert.deepEqual(find('tests', false).order, ['h1']);
+    assert.deepEqual(find('tests', true).order, ['h1']);
+    assert.equal(find('tests', true).total, 1);
+    assert.equal(find('tests', true).hidden, 1);
+    // Under its agent already.
+    assert.deepEqual(find('claude', true).order, ['t1']);
+    assert.deepEqual(find('', false).order, ['t1']);
   });
 
   test('a pinned helper is one stop, so the ones after it are reached', () => {
