@@ -34,7 +34,8 @@ and keeps many agents on many machines easy to tell apart:
   several machines, show only its machine or hide it. Right-click a machine
   for the machine filters and to fold or unfold every group.
 - **Helpers** (sub-agents) show under their agent, with tree lines, and fold
-  away. A helper that needs you lifts its agent to the top.
+  away. A helper that needs you lifts its agent to the top, and its
+  agent's row shows the "!" while the helper itself is folded away or hidden.
 
 The order Flock draws is the order Herdr's "next agent" and "previous agent"
 keys follow. On a sidebar folded to its rail, Flock shows each agent's icon

@@ -234,12 +234,14 @@ const groupOf = (row, kind) => {
         label: String(agent.space_name || agent.space),
         order: row.spaceOrder,
       };
-    case 'status':
+    case 'status': {
+      const status = rowStatus(row);
       return {
-        key: agent.status,
-        label: STATUS_NAMES[agent.status] ?? agent.status,
-        order: -(RANK[agent.status] ?? 0),
+        key: status,
+        label: STATUS_NAMES[status] ?? status,
+        order: -(RANK[status] ?? 0),
       };
+    }
     default:
       return { key: '', label: '', order: 0 };
   }
@@ -430,14 +432,14 @@ const mapRows = (node, view) =>
         tucked: node.tucked.map((row) => withText(row, view)),
       };
 
-// The rows a folded group still shows: the agent you're on. Without its inner
+// The rows a folded group still shows: the one you're on. Without its inner
 // group's header, a row's text says it instead.
 export const focusedRows = (node, view) =>
   node.children
     ? [...node.children.flatMap((child) => child.rows), ...node.tucked]
-        .filter((row) => row.agent.focused)
+        .filter((row) => row.here)
         .map((row) => withText(row, { ...view, inner: 'none' }))
-    : [...node.rows, ...node.tucked].filter((row) => row.agent.focused);
+    : [...node.rows, ...node.tucked].filter((row) => row.here);
 
 const flatRows = (nodes) =>
   nodes.flatMap((node) =>
@@ -446,10 +448,23 @@ const flatRows = (nodes) =>
       : [...node.rows, ...node.tucked],
   );
 
+// The most urgent of an agent's helpers; one that is done is no news.
+const helperRankOf = (helpers) =>
+  Math.max(
+    0,
+    ...helpers.map((h) => RANK[h.status === 'done' ? 'idle' : h.status] ?? 0),
+  );
+
+// The one helper the person is on, drawn on its own.
+const onlyHelper = (helpers, on) =>
+  helpers
+    .filter((h) => h.terminal.address === on)
+    .map((h) => ({ ...h, lines: ['end'] }));
+
 // Each agent as a row, with its helpers and its urgency: its own status, or a
 // helper's when that is more urgent (a helper's "done" is no news). `nested`:
 // a helper with a pane of its own, which an agent's tree has too.
-const toRows = ({ agents, sinceOf, terminals, view }) => {
+const toRows = ({ agents, on, sinceOf, terminals, view }) => {
   const listed = new Map(agents.map((a) => [a.address, a.status]));
   const trees = new Map(
     agents.map((a) => [a.address, helperTree(terminals, a.address)]),
@@ -468,13 +483,13 @@ const toRows = ({ agents, sinceOf, terminals, view }) => {
       ...h,
       status: helperStatus(h.terminal, listed),
     }));
-    const helperRank = Math.max(
-      0,
-      ...helpers.map((h) => RANK[h.status === 'done' ? 'idle' : h.status] ?? 0),
-    );
+    const isOn = (h) => h.terminal.address === on;
     return {
       agent,
-      helpers: view.helpers ? helpers : [],
+      // With helpers switched off, only the one the person is on.
+      helpers: view.helpers ? helpers : onlyHelper(helpers, on),
+      // The person is on it or on one of its helpers.
+      here: agent.focused || agent.address === on || helpers.some(isOn),
       index,
       name: agentName(agent),
       // Who in this row needs the person, by address: the agent, its helpers.
@@ -485,9 +500,10 @@ const toRows = ({ agents, sinceOf, terminals, view }) => {
           .map((h) => h.terminal.address),
       ],
       nested: nested.has(agent.address),
-      rank: Math.max(RANK[agent.status] ?? 0, helperRank),
+      rank: Math.max(RANK[agent.status] ?? 0, helperRankOf(helpers)),
       since: sinceOf(agent),
       spaceOrder: spaceOrder.get(agent.space),
+      tree: helpers,
     };
   });
 };
@@ -496,7 +512,7 @@ const passes = (row, view, query) => {
   const { agent } = row;
   // A search looks through every agent, filtered out or not.
   if (String(query).trim()) return matchesQuery(agent, query);
-  if (agent.focused || agent.pinned) return true;
+  if (row.here || agent.pinned) return true;
   if (view.hiddenMachines.includes(machineOf(agent))) return false;
   return !view.hiddenStatuses.includes(rowStatus(row));
 };
@@ -544,7 +560,8 @@ const machineList = (agents) => {
     );
 };
 
-// Everything the pane draws, from Herdr's agents(), panes() and terminals():
+// Everything the pane draws, from Herdr's agents(), panes() and terminals(),
+// and `on`, the terminal the person is on:
 //   pinned: the pinned rows, first; groups: the rest, grouped;
 //   order: every shown agent's address in drawn order, for agent.next;
 //   needing: every address that needs the person, in the order drawn without
@@ -553,6 +570,7 @@ const machineList = (agents) => {
 export const arrange = ({
   agents = [],
   now = Date.now(),
+  on = agents.find((agent) => agent.focused)?.address ?? null,
   panes = [],
   query = '',
   sinceOf = (agent) => agent.since ?? null,
@@ -561,7 +579,7 @@ export const arrange = ({
 } = {}) => {
   const view = normalizeView(given);
   const context = { now, places: placesOf(panes), view };
-  const all = toRows({ agents, sinceOf, terminals, view });
+  const all = toRows({ agents, on, sinceOf, terminals, view });
   const rows = all.filter((row) => !row.nested || row.agent.pinned);
   const kept = keptRows(all, view, query);
   const { groups, pinned } = sections(kept, context);
@@ -586,6 +604,20 @@ export const arrange = ({
     total: rows.length,
     view,
   };
+};
+
+// An agent's helpers as its rows show them: all of them, or folded, the one
+// the person is on.
+export const shownHelpers = (row, { folded, on }) =>
+  folded ? onlyHelper(row.helpers, on) : row.helpers;
+
+// The status a row's mark shows: its own, or a more urgent one of a helper
+// that isn't shown under it.
+export const markStatus = (row, shown) => {
+  const drawn = new Set(shown.map((h) => h.terminal.address));
+  const hidden = row.tree.filter((h) => !drawn.has(h.terminal.address));
+  const rank = Math.max(RANK[row.agent.status] ?? 0, helperRankOf(hidden));
+  return rowStatus({ ...row, rank });
 };
 
 // The next agent that needs the person after `current`, those a filter or

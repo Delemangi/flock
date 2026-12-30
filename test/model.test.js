@@ -9,9 +9,11 @@ import {
   focusedRows,
   helperStatus,
   machineOf,
+  markStatus,
   matchesQuery,
   nextNeedingYou,
   normalizeView,
+  shownHelpers,
 } from '../mods/flock/model.js';
 
 const NOW = 1_800_000_000_000;
@@ -446,6 +448,69 @@ describe('arrange: finding an agent', () => {
     // Under its agent already.
     assert.deepEqual(find('claude', true).order, ['t1']);
     assert.deepEqual(find('', false).order, ['t1']);
+  });
+
+  test('an agent whose hidden helper needs you says so', () => {
+    const agents = [agent('t1'), agent('t2')];
+    const terminals = [
+      { address: 'h1', parent: 't1', state: 'live', status: 'blocked' },
+    ];
+    const markOf = (options, folded = false) => {
+      const { groups } = arrange({
+        agents,
+        now: NOW,
+        terminals,
+        view: { group: 'status', inner: 'none', ...options },
+      });
+      const [first] = groups;
+      assert.equal(first.label, 'Needs you');
+      assert.equal(first.rows.length, 1);
+      const [row] = first.rows;
+      return markStatus(row, shownHelpers(row, { folded, on: null }));
+    };
+    assert.equal(markOf({ helpers: false }), 'blocked');
+    assert.equal(markOf({}, true), 'blocked');
+    // The helper's own row shows it.
+    assert.equal(markOf({}), 'working');
+    // Working helpers too, but a finished one is no news.
+    for (const [status, mark] of [
+      ['working', 'working'],
+      ['done', 'idle'],
+    ]) {
+      const { groups } = arrange({
+        agents: [agent('t1', { status: 'idle' })],
+        now: NOW,
+        terminals: [{ ...terminals[0], status }],
+        view: { helpers: false, inner: 'none' },
+      });
+      assert.equal(markStatus(groups[0].rows[0], []), mark);
+    }
+  });
+
+  test("a helper you're on keeps itself and its agent in sight", () => {
+    const agents = [agent('t1'), agent('t2')];
+    const terminals = ['h1', 'h2'].map((address) => ({
+      address,
+      parent: 't1',
+      state: 'live',
+      status: 'working',
+    }));
+    const view = { helpers: false, hiddenStatuses: ['working'] };
+    const at = (on) => arrange({ agents, now: NOW, on, terminals, view });
+    assert.deepEqual(at(null).order, []);
+    const { groups, order, view: used } = at('h2');
+    assert.deepEqual(order, ['t1']);
+    const [row] = focusedRows(groups[0], used);
+    assert.deepEqual(
+      row.helpers.map((h) => h.terminal.address),
+      ['h2'],
+    );
+    const all = arrange({ agents, now: NOW, on: 'h2', terminals });
+    const [shown] = focusedRows(all.groups[0], all.view);
+    assert.equal(shown.helpers.length, 2);
+    const kept = shownHelpers(shown, { folded: true, on: 'h2' });
+    assert.equal(kept.length, 1);
+    assert.deepEqual(kept[0].lines, ['end']);
   });
 
   test('a pinned helper is one stop, so the ones after it are reached', () => {
