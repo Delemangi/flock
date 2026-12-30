@@ -6,6 +6,7 @@ import {
   ago,
   arrange,
   cleanTitle,
+  focusedRows,
   helperStatus,
   machineOf,
   matchesQuery,
@@ -48,6 +49,12 @@ const labels = (nodes) =>
     ...(n.children ? [labels(n.children)] : []),
     ...(n.rows?.length ? [n.rows.map((r) => r.agent.address)] : []),
   ]);
+
+const paneOf = (address, cwd) => ({
+  cwd,
+  pane: `p-${address}`,
+  tab: 'tab1',
+});
 
 describe('view', () => {
   test('unknown values fall back, and the second level never repeats the first', () => {
@@ -384,5 +391,135 @@ describe('arrange: filters and helpers', () => {
     assert.equal(result.groups[0].tucked.length, 1);
     const unknown = arrange({ agents, now: NOW, view: { inner: 'none' } });
     assert.equal(unknown.groups[0].tucked.length, 0);
+  });
+});
+
+describe('arrange: finding an agent', () => {
+  test('one that a filter, a search or hidden helpers leave out is reached too', () => {
+    const agents = [
+      agent('t1', { status: 'blocked' }),
+      agent('vps/t2', { status: 'blocked' }),
+      agent('t3'),
+    ];
+    const terminals = [
+      { address: 'h1', parent: 't3', state: 'live', status: 'blocked' },
+    ];
+    const needing = (options) =>
+      arrange({ agents, now: NOW, terminals, ...options });
+    const machine = needing({ view: { hiddenMachines: ['vps'] } });
+    assert.equal(machine.counts.blocked, 3);
+    assert.deepEqual(machine.needing.toSorted(), ['h1', 't1', 'vps/t2']);
+    const status = needing({ view: { hiddenStatuses: ['blocked'] } });
+    assert.equal(status.needing.length, 3);
+    assert.equal(needing({ query: 'nothing' }).needing.length, 3);
+    const quiet = needing({ view: { helpers: false } });
+    assert.equal(quiet.needing.includes('h1'), true);
+  });
+
+  test('going through hidden ones reaches each, whichever shows meanwhile', () => {
+    const visited = [];
+    let current = null;
+    for (let i = 0; i < 3; i += 1) {
+      const on = current;
+      const agents = ['t1', 't2', 't3'].map((address) =>
+        agent(address, { focused: address === on, seq: 1, status: 'blocked' }),
+      );
+      const view = { hiddenStatuses: ['blocked'] };
+      current = nextNeedingYou(arrange({ agents, now: NOW, view }), on);
+      visited.push(current);
+    }
+    assert.deepEqual(visited.toSorted(), ['t1', 't2', 't3']);
+  });
+
+  test('a search finds a helper with a pane, once', () => {
+    const agents = [
+      agent('t1', { title: 'fix login' }),
+      agent('h1', { title: 'run tests' }),
+    ];
+    const terminals = [{ address: 'h1', parent: 't1', state: 'live' }];
+    const find = (query, helpers) =>
+      arrange({ agents, now: NOW, query, terminals, view: { helpers } });
+    assert.deepEqual(find('tests', false).order, ['h1']);
+    assert.deepEqual(find('tests', true).order, ['h1']);
+    assert.equal(find('tests', true).total, 1);
+    assert.equal(find('tests', true).hidden, 1);
+    // Under its agent already.
+    assert.deepEqual(find('claude', true).order, ['t1']);
+    assert.deepEqual(find('', false).order, ['t1']);
+  });
+
+  test('a pinned helper is one stop, so the ones after it are reached', () => {
+    const agents = [
+      agent('h1', { pinned: true, status: 'blocked' }),
+      agent('t1', { status: 'blocked' }),
+      agent('t2', { status: 'blocked' }),
+    ];
+    const terminals = [{ address: 'h1', parent: 't1', state: 'live' }];
+    const { needing } = arrange({
+      agents,
+      now: NOW,
+      terminals,
+      view: { sort: 'opened' },
+    });
+    assert.deepEqual(needing, ['h1', 't1', 't2']);
+  });
+
+  test('a search finds agents the filters hide', () => {
+    const agents = [
+      agent('t1', { title: 'fix login' }),
+      agent('vps/t2', { status: 'idle', title: 'fix api' }),
+    ];
+    const view = { hiddenMachines: ['vps'], hiddenStatuses: ['idle'] };
+    const found = (query) => arrange({ agents, now: NOW, query, view }).order;
+    assert.deepEqual(found('api'), ['vps/t2']);
+    assert.deepEqual(found('  '), ['t1']);
+  });
+
+  test('two alike in one tab are told apart by folder, else by pane', () => {
+    const agents = [agent('t1'), agent('t2'), agent('vps/t3')];
+    const details = (panes) => {
+      const { groups, pinned } = arrange({
+        agents,
+        now: NOW,
+        panes,
+        view: { inner: 'none', sort: 'opened' },
+      });
+      return [...pinned, ...groups.flatMap((g) => g.rows)].map((r) => r.detail);
+    };
+    assert.deepEqual(
+      details([
+        paneOf('t1', '/home/me/api/'),
+        paneOf('t2', String.raw`C:\work\site`),
+      ]),
+      ['web · api', 'web · site', 'web'],
+    );
+    // A pane without an agent counts too.
+    assert.deepEqual(
+      details([
+        paneOf('t1', '/home/me/api'),
+        paneOf('shell', '/home/me/api'),
+        paneOf('t2', '/home/me/api'),
+      ]),
+      ['web · pane 1', 'web · pane 3', 'web'],
+    );
+    assert.deepEqual(details([]), ['web · pane 1', 'web · pane 2', 'web']);
+    for (const one of agents) one.pinned = true;
+    assert.deepEqual(details([]), ['web · pane 1', 'web · pane 2', 'web']);
+  });
+
+  test("a folded group still has the agent you're on", () => {
+    const agents = [
+      agent('t1'),
+      agent('t2', { focused: true }),
+      agent('t3', { space: 'sp2', space_name: 'api' }),
+    ];
+    const { groups, view } = arrange({ agents, now: NOW });
+    const [machine] = groups;
+    const shown = (node) =>
+      focusedRows(node, view).map((r) => [r.agent.address, r.detail]);
+    // Folding the machine hides the space's header, so the row names it.
+    assert.deepEqual(shown(machine), [['t2', 'web · pane 2']]);
+    assert.deepEqual(shown(machine.children[0]), [['t2', 'pane 2']]);
+    assert.deepEqual(shown(machine.children[1]), []);
   });
 });
