@@ -16,18 +16,23 @@ and keeps many agents on many machines easy to tell apart:
 - **What needs you, first.** Rows go by urgency (needs you, done, working,
   idle), then by the latest change; or by last change, name or space order.
   The heading says how many agents need you; click it, or run "Go to the next
-  agent that needs you" from the palette, to cycle through them.
-- **Filters.** Chips for each status and each machine hide or show their
-  rows, and the search box matches every word against the row's name, space,
-  tab, title, program, machine and status. A search also shows matches in
-  folded groups and collapsed idle agents; ↑ and ↓ pick one, Enter goes to it and
-  Escape puts the box away. The chips never hide the agent you're on or
-  pinned agents.
+  agent that needs you" from the palette, to cycle through them, also those a
+  filter hides.
+- **Filters.** Chips for each status and each machine hide or show their rows.
+  The search box looks through every agent, hidden by a chip or not, and
+  matches every word against the row's name, space, tab, title, program,
+  machine and status. A search also shows matches in folded groups and
+  collapsed idle agents; ↑ and ↓ pick one, Enter goes to it and puts the box
+  away, and so does Escape without going anywhere. The chips never hide the
+  agent you're on or pinned agents.
 - **Counts at a glance.** Each machine's header shows how many agents need
-  you, work, or finished; a folded space shows its own.
-- **A menu per row** (right-click): go to it, peek, pin, rename, show only its
-  machine, or hide its machine. Right-click a machine for the machine filters
-  and to fold or unfold every group.
+  you, work, or finished; a folded space shows its own. A folded group still
+  shows the agent you're on.
+- **Rows that read the same** in a group say their tab, or in one tab their
+  folder or pane.
+- **A menu per row** (right-click): go to it, peek, pin, rename, and with
+  several machines, show only its machine or hide it. Right-click a machine
+  for the machine filters and to fold or unfold every group.
 - **Helpers** (sub-agents) show under their agent, with tree lines, and fold
   away. A helper that needs you lifts its agent to the top.
 
@@ -89,13 +94,13 @@ Bind any of them in `keys.json` as `flock:<command>` (`next`, `search`,
 
 ## How it works
 
-Flock reads Herdr's live `agents()` and `terminals()` (for helpers) on every
-change and draws them grouped; it polls nothing, and redraws once a minute
-only so the "12m" times stay right. An agent's time comes from Herdr, or,
-for older cores on other machines that don't report it, from when Flock saw
-its state change. It sets the order Herdr's next and previous agent keys
-follow to the order it draws. It sends nothing anywhere and starts no
-processes.
+Flock reads Herdr's live `agents()`, `terminals()` (for helpers) and `panes()`
+(for folders) on every change and draws them grouped; it polls nothing, and
+redraws once a minute only so the "12m" times stay right. An agent's time
+comes from Herdr, or, for older cores on other machines that don't report it,
+from when Flock saw its state change. It sets the order Herdr's next and
+previous agent keys follow to the order it draws. It sends nothing anywhere
+and starts no processes.
 
 ## Development
 

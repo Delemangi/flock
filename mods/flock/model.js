@@ -92,7 +92,7 @@ export const machineOf = (agent) => {
   return slash === -1 ? '' : address.slice(0, slash);
 };
 
-export const machineName = (key) => key || LOCAL_NAME;
+export const machineName = (key) => (key === '' ? LOCAL_NAME : key);
 
 // A title without what agents put before it: a status glyph or spinner and
 // the separator after it ("✦ Working", "⠋ - Thinking"), or Codex's "[ ! ] ".
@@ -261,9 +261,63 @@ const bucket = (rows, kind) => {
   return Array.from(groups.values()).toSorted(compareOrder);
 };
 
+// The rows that share a key with another one, a list per key.
+const alike = (rows, keyOf) =>
+  Array.from(Map.groupBy(rows, keyOf).values()).filter(
+    (same) => same.length > 1,
+  );
+
+const SLASHES = /[/\\]/u;
+const folderName = (cwd) =>
+  cwd ? String(cwd).split(SLASHES).findLast(Boolean) : null;
+
+const tabOf = ({ agent }) => JSON.stringify([agent.space, agent.tab_index]);
+
+// Rows in one tab that read the same say their folder, or, when that doesn't
+// tell them apart, which pane of the tab they are in.
+const tellPanesApart = (same, places) => {
+  const folders = same.map((row) =>
+    folderName(places.get(row.agent.pane)?.cwd),
+  );
+  const isTold =
+    folders.every(Boolean) && new Set(folders).size === folders.length;
+  for (const [i, row] of same.entries()) {
+    const position = places.get(row.agent.pane)?.position ?? i + 1;
+    row.place = isTold ? folders[i] : `pane ${position}`;
+  }
+};
+
+// Rows that read the same and sit in different tabs say which tab; those in
+// the same tab, which pane.
+const tellApart = (rows, places) => {
+  const sameNames = alike(rows, (row) => row.name);
+  for (const same of sameNames) {
+    const tabs = new Set(same.map((row) => row.agent.tab_index));
+    for (const row of same) {
+      if (tabs.size > 1 && row.agent.tab_index) {
+        row.tab = `tab ${row.agent.tab_index}`;
+      }
+    }
+    const sharing = alike(same, tabOf);
+    for (const list of sharing) tellPanesApart(list, places);
+  }
+};
+
+// Each pane's folder and its position in its tab, from Herdr's panes().
+const placesOf = (panes) => {
+  const counts = new Map();
+  const places = new Map();
+  for (const { cwd, pane, tab } of panes) {
+    const position = (counts.get(tab) ?? 0) + 1;
+    counts.set(tab, position);
+    places.set(pane, { cwd, position });
+  }
+  return places;
+};
+
 // A group's rows, with long-idle ones split off and same-named rows told
-// apart by their tab.
-const finishRows = (rows, view, now) => {
+// apart.
+const finishRows = (rows, view, { now, places }) => {
   const sorted = rows.toSorted(COMPARE[view.sort]);
   const tuckMs = TUCKS.find((t) => t.id === view.tuck)?.ms ?? null;
   const tucked = [];
@@ -277,19 +331,7 @@ const finishRows = (rows, view, now) => {
       now - row.since > tuckMs;
     (quiet ? tucked : shown).push(row);
   }
-  // Rows that read the same and sit in different tabs say which tab.
-  const tabs = new Map();
-  for (const row of rows) {
-    tabs.set(
-      row.name,
-      new Set([...(tabs.get(row.name) ?? []), row.agent.tab_index]),
-    );
-  }
-  for (const row of rows) {
-    if (tabs.get(row.name).size > 1 && row.agent.tab_index) {
-      row.tab = `tab ${row.agent.tab_index}`;
-    }
-  }
+  tellApart(rows, places);
   return { rows: shown, tucked };
 };
 
@@ -304,7 +346,7 @@ const makeNode = ({ depth, group, id, kind }) => ({
 });
 
 // The groups, nested one level when the view has a second grouping.
-const buildGroups = (rows, view, now) => {
+const buildGroups = (rows, view, context) => {
   if (view.group === 'none') {
     return [
       {
@@ -314,7 +356,7 @@ const buildGroups = (rows, view, now) => {
           id: 'all',
           kind: 'none',
         }),
-        ...finishRows(rows, view, now),
+        ...finishRows(rows, view, context),
       },
     ];
   }
@@ -322,13 +364,13 @@ const buildGroups = (rows, view, now) => {
     const id = `${view.group}:${group.key}`;
     const node = makeNode({ depth: 0, group, id, kind: view.group });
     if (view.inner === 'none')
-      return { ...node, ...finishRows(group.rows, view, now) };
+      return { ...node, ...finishRows(group.rows, view, context) };
     // Long-idle agents go to one row at the end of the outer group, so a
     // space with nothing else going on takes no room.
     const tucked = [];
     const children = [];
     for (const sub of bucket(group.rows, view.inner)) {
-      const finished = finishRows(sub.rows, view, now);
+      const finished = finishRows(sub.rows, view, context);
       tucked.push(...finished.tucked);
       if (finished.rows.length === 0) continue;
       children.push({
@@ -351,7 +393,7 @@ const buildGroups = (rows, view, now) => {
 const levels = (view) => new Set([view.group, view.inner]);
 
 // What a row adds after its name: the space, unless a group already says it,
-// and the tab when two rows would read the same.
+// and the tab or pane when two rows would read the same.
 const rowDetail = (row, view) => {
   const shown = levels(view);
   const parts = [];
@@ -359,6 +401,7 @@ const rowDetail = (row, view) => {
     parts.push(String(row.agent.space_name));
   }
   if (row.tab) parts.push(row.tab);
+  if (row.place) parts.push(row.place);
   return parts.join(' · ') || null;
 };
 
@@ -386,6 +429,15 @@ const mapRows = (node, view) =>
         ),
         tucked: node.tucked.map((row) => withText(row, view)),
       };
+
+// The rows a folded group still shows: the agent you're on. Without its inner
+// group's header, a row's text says it instead.
+export const focusedRows = (node, view) =>
+  node.children
+    ? [...node.children.flatMap((child) => child.rows), ...node.tucked]
+        .filter((row) => row.agent.focused)
+        .map((row) => withText(row, { ...view, inner: 'none' }))
+    : [...node.rows, ...node.tucked].filter((row) => row.agent.focused);
 
 const flatRows = (nodes) =>
   nodes.flatMap((node) =>
@@ -429,6 +481,13 @@ const toRows = ({ agents, sinceOf, terminals, view }) => {
         helpers: view.helpers ? helpers : [],
         index,
         name: agentName(agent),
+        // Who in this row needs the person, by address: the agent, its helpers.
+        needing: [
+          ...(agent.status === 'blocked' ? [agent.address] : []),
+          ...helpers
+            .filter((h) => h.status === 'blocked')
+            .map((h) => h.terminal.address),
+        ],
         rank: Math.max(RANK[agent.status] ?? 0, helperRank),
         since: sinceOf(agent),
         spaceOrder: spaceOrder.get(agent.space),
@@ -438,7 +497,8 @@ const toRows = ({ agents, sinceOf, terminals, view }) => {
 
 const passes = (row, view, query) => {
   const { agent } = row;
-  if (!matchesQuery(agent, query)) return false;
+  // A search looks through every agent, filtered out or not.
+  if (String(query).trim()) return matchesQuery(agent, query);
   if (agent.focused || agent.pinned) return true;
   if (view.hiddenMachines.includes(machineOf(agent))) return false;
   return !view.hiddenStatuses.includes(rowStatus(row));
@@ -458,13 +518,16 @@ const machineList = (agents) => {
     );
 };
 
-// Everything the pane draws, from Herdr's agents() and terminals():
+// Everything the pane draws, from Herdr's agents(), panes() and terminals():
 //   pinned: the pinned rows, first; groups: the rest, grouped;
 //   order: every shown agent's address in drawn order, for agent.next;
-//   counts / machines: what the filter chips offer; hidden: rows filtered out.
+//   needing: every address that needs the person, the shown ones first, in
+//   drawn order; counts / machines: what the filter chips offer; hidden: rows
+//   filtered out.
 export const arrange = ({
   agents = [],
   now = Date.now(),
+  panes = [],
   query = '',
   sinceOf = (agent) => agent.since ?? null,
   terminals = [],
@@ -473,37 +536,40 @@ export const arrange = ({
   const view = normalizeView(given);
   const rows = toRows({ agents, sinceOf, terminals, view });
   const kept = rows.filter((row) => passes(row, view, query));
-  const pinnedRows = kept
-    .filter((row) => row.agent.pinned)
+  const places = placesOf(panes);
+  const pinned = kept.filter((row) => row.agent.pinned);
+  tellApart(pinned, places);
+  const pinnedRows = pinned
     .toSorted(COMPARE[view.sort])
     .map((row) => withText(row, { group: 'none', inner: 'none' }));
   const groups = buildGroups(
     kept.filter((row) => !row.agent.pinned),
     view,
-    now,
+    { now, places },
   ).map((node) => mapRows(node, view));
+  const drawn = [...pinnedRows, ...flatRows(groups)];
+  const filtered = rows.filter((row) => !kept.includes(row));
+  // Once each: a pinned helper has a row of its own and one under its agent.
+  const needing = new Set(
+    [...drawn, ...filtered].flatMap((row) => row.needing),
+  );
   return {
     counts: countStatuses(rows),
     groups,
     hidden: rows.length - kept.length,
     machines: machineList(agents),
-    order: [...pinnedRows, ...flatRows(groups)].map((row) => row.agent.address),
+    needing: [...needing],
+    order: drawn.map((row) => row.agent.address),
     pinned: pinnedRows,
     total: rows.length,
     view,
   };
 };
 
-// The next agent that needs the person after `current` in drawn order,
-// wrapping; its helpers count, by the helper's own address. Null when none.
-export const nextNeedingYou = (result, current = null) => {
-  const all = [...result.pinned, ...flatRows(result.groups)];
-  const needing = all.flatMap((row) => [
-    ...(row.agent.status === 'blocked' ? [row.agent.address] : []),
-    ...row.helpers
-      .filter((h) => h.status === 'blocked')
-      .map((h) => h.terminal.address),
-  ]);
+// The next agent that needs the person after `current` in drawn order, then
+// those a filter or a search leaves out, wrapping; its helpers count, by the
+// helper's own address. Null when none.
+export const nextNeedingYou = ({ needing }, current = null) => {
   if (needing.length === 0) return null;
   const at = needing.indexOf(current);
   return needing[(at + 1) % needing.length];

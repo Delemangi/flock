@@ -203,8 +203,15 @@ export const viewMenu = (t) => {
     );
 };
 
+// Whether a menu offers the machine filters: with one machine there is nothing
+// to filter, unless it is hidden.
+const offersMachine = (machine, machines = []) =>
+  typeof machine === 'string' &&
+  (machines.length > 1 || view().hiddenMachines.includes(machine));
+
 // Machine filters: show only this one, or hide it.
-const machineItems = (t, machine, machines = []) => {
+const machineItems = (t, { machine, machines = [] }) => {
+  if (!offersMachine(machine, machines)) return [];
   const v = view();
   const name = machineName(machine);
   const others = machines.filter((m) => m !== machine);
@@ -234,6 +241,12 @@ const machineItems = (t, machine, machines = []) => {
     }),
   ];
 };
+
+// A row's or a group's menu's height: its rows (24 px) and the panel's padding,
+// as in viewMenuHeight. `given` is its props.
+export const menuHeight = ({ machine, machines, menu }) =>
+  ((menu === 'row' ? 4 : 2) + (offersMachine(machine, machines) ? 2 : 0)) * 24 +
+  16;
 
 const act = (name, args) => () => {
   run(name, args);
@@ -278,15 +291,13 @@ export const rowMenu = (t) => {
         onClick: act('pane.rename', { pane: p.pane }),
       }),
     )
-    .children(machineItems(t, p.machine ?? '', p.machines));
+    .children(machineItems(t, p));
 };
 
 export const groupMenu = (t) => {
   const p = props();
   return panel(t)
-    .when(p.kind === 'machine', (el) =>
-      el.children(machineItems(t, p.key ?? '', p.machines)),
-    )
+    .children(machineItems(t, p))
     .child(
       item(t, {
         iconName: 'chevron-right',

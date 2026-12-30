@@ -12,6 +12,7 @@ import {
   machines as machineStates,
   nextCommand,
   openOverlay,
+  panes,
   props,
   run,
   setAgentOrder,
@@ -27,6 +28,7 @@ import {
   FOLD_KEY,
   forgetViewMenu,
   groupMenu,
+  menuHeight,
   openViewMenu,
   rowMenu,
   setView,
@@ -36,6 +38,7 @@ import {
 import {
   ago,
   arrange,
+  focusedRows,
   machineName,
   machineOf,
   nextNeedingYou,
@@ -64,8 +67,16 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
-const ROW_MENU = { height: 250, width: 220 };
-const GROUP_MENU = { height: 150, width: 220 };
+const MENU_WIDTH = 220;
+
+const openMenu = (given) =>
+  openOverlay({
+    height: menuHeight(given),
+    kind: 'popup',
+    mod: 'flock',
+    props: given,
+    width: MENU_WIDTH,
+  });
 
 const loadJson = (key, fallback) => {
   try {
@@ -285,18 +296,13 @@ export default class Flock extends View {
       )
       .on_click(() => run('pane.focus', { pane: agent.pane }))
       .on_mouse_down('right', () =>
-        openOverlay({
-          kind: 'popup',
-          mod: 'flock',
-          props: {
-            address: agent.address,
-            machine: machineOf(agent),
-            machines: this.machineKeys(),
-            menu: 'row',
-            pane: agent.pane,
-            pinned: agent.pinned,
-          },
-          ...ROW_MENU,
+        openMenu({
+          address: agent.address,
+          machine: machineOf(agent),
+          machines: this.machineKeys(),
+          menu: 'row',
+          pane: agent.pane,
+          pinned: agent.pinned,
         }),
       )
       .when(Boolean(pic), (el) => el.child(pic))
@@ -416,8 +422,12 @@ export default class Flock extends View {
   group(ctx, node) {
     const bare = node.kind === 'none' || node.solo === true;
     const out = bare ? [] : [this.header(ctx, node)];
-    if (!bare && this.isFolded(node.id)) return out;
     const depth = node.depth + (bare ? 0 : 1);
+    if (!bare && this.isFolded(node.id)) {
+      // Folded, the agent you're on still shows, so you can see where you are.
+      const rows = focusedRows(node, this.result.view);
+      return [...out, ...rows.flatMap((r) => this.agentRows(ctx, r, depth))];
+    }
     if (node.children) {
       for (const child of node.children) out.push(...this.group(ctx, child));
     } else {
@@ -470,16 +480,11 @@ export default class Flock extends View {
         later.notify();
       })
       .on_mouse_down('right', () =>
-        openOverlay({
-          kind: 'popup',
-          mod: 'flock',
-          props: {
-            key: node.key,
-            kind: node.kind,
-            machines: this.machineKeys(),
-            menu: 'group',
-          },
-          ...GROUP_MENU,
+        openMenu({
+          kind: node.kind,
+          machine: node.kind === 'machine' ? node.key : null,
+          machines: this.machineKeys(),
+          menu: 'group',
         }),
       )
       .child(
@@ -547,10 +552,11 @@ export default class Flock extends View {
       .text_color(t.dim)
       .cursor_pointer()
       .hover((s) => s.text_color(t.foreground))
-      .tooltip('Clear the filters and the search')
+      .tooltip(this.query ? 'Clear the search' : 'Clear the filters')
       .on_click((_event, later) => {
-        setView({ hiddenMachines: [], hiddenStatuses: [] });
-        this.closeSearch();
+        // A search ignores the filters, so they aren't what hides these.
+        if (this.query) this.closeSearch();
+        else setView({ hiddenMachines: [], hiddenStatuses: [] });
         later.notify();
       })
       .child(`${result.hidden} hidden · Show all`);
@@ -579,14 +585,19 @@ export default class Flock extends View {
     this.lastOrder = '';
     this.input = InputState.new({ placeholder: 'Filter agents' });
     this.input.on('change', (_event, later) => {
-      this.query = this.input.value();
+      this.query = this.input.value().trim();
       this.pick = 0;
       later.notify();
     });
-    this.input.on('submit', () => {
+    this.input.on('submit', (_event, later) => {
+      // Nothing typed, nothing highlighted.
+      if (!this.query) return;
       const picked = this.picked();
       const agent = agents().find((a) => a.address === picked);
-      if (agent) run('pane.focus', { pane: agent.pane });
+      if (!agent) return;
+      this.closeSearch();
+      run('pane.focus', { pane: agent.pane });
+      later.notify();
     });
     if (checking()) return;
     // Redraws now and then so the "12m" times stay right while shown.
@@ -670,6 +681,7 @@ export default class Flock extends View {
     const result = arrange({
       agents: list,
       now,
+      panes: panes(),
       query: this.query,
       sinceOf: (a) => a.since ?? this.seen[a.address]?.at ?? null,
       terminals: terminals(),
@@ -733,11 +745,10 @@ export default class Flock extends View {
         total: result.pinned.length,
       };
       out.push(this.header(ctx, node));
-      if (!this.isFolded('pinned')) {
-        out.push(
-          ...result.pinned.flatMap((row) => this.agentRows(ctx, row, 0)),
-        );
-      }
+      const rows = this.isFolded('pinned')
+        ? result.pinned.filter((row) => row.agent.focused)
+        : result.pinned;
+      out.push(...rows.flatMap((row) => this.agentRows(ctx, row, 0)));
     }
     for (const node of result.groups) out.push(...this.group(ctx, node));
     if (out.length === 0) {
