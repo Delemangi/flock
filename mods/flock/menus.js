@@ -94,8 +94,9 @@ const thenChoicesOf = (v) =>
 
 // The view menu's height, from its sections (25 px a title) and rows (24 px,
 // the last 4 being the two Show rows and the two fold rows) plus the panel's
-// padding, so it opens without a scrollbar. It is set when the menu opens: a
-// "Then by" that appears while it is open scrolls instead.
+// padding, so it opens without a scrollbar when the window is tall enough. It
+// is set when the menu opens: a "Then by" that appears while it is open scrolls
+// instead.
 const viewMenuHeight = () => {
   const v = view();
   const grouped = v.group !== 'none';

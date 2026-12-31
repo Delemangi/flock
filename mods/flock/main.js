@@ -72,9 +72,11 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
-// The most of a row's text its name takes when a space or tab follows, which
-// has the rest.
+// The most of a row's text its name takes when a longer detail (its space, tab
+// or folder) follows, which has the rest. A detail of a few letters is always
+// whole, and the name has all it leaves.
 const NAME_SHARE = '75%';
+const SHORT_DETAIL = 6;
 // The sidebar's width when a search unfolds it and Herdr has none saved.
 const SIDEBAR_PX = 268;
 
@@ -177,6 +179,7 @@ export default class Flock extends View {
     const canPin = this.hovered === agent.address && Boolean(agent.pane);
     const picked = Boolean(this.query) && this.picked() === agent.address;
     const pic = programIcon(agent.program, 15, t.foreground);
+    const isShort = String(row.detail ?? '').length <= SHORT_DETAIL;
     return hFlex()
       .id(`a-${agent.address}`)
       .flex_none()
@@ -217,8 +220,8 @@ export default class Flock extends View {
           .items_center()
           .child(
             div()
-              .flex_none()
-              .max_w(row.detail ? NAME_SHARE : '100%')
+              .min_w(0)
+              .when(!isShort, (name) => name.flex_none().max_w(NAME_SHARE))
               .truncate()
               .text_color(idle ? t.muted : t.foreground)
               .child(row.name),
@@ -226,8 +229,8 @@ export default class Flock extends View {
           .when(Boolean(row.detail), (el) =>
             el.child(
               div()
-                .flex_1()
-                .min_w(0)
+                .when(isShort, (detail) => detail.flex_none())
+                .when(!isShort, (detail) => detail.flex_1().min_w(0))
                 .truncate()
                 .text_size(11.5)
                 .text_color(t.dim)
