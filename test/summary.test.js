@@ -68,6 +68,7 @@ describe('what a finished agent last said', () => {
     ];
     assert.deepEqual(summaryOf(lines, 'done'), {
       isQuestion: true,
+      isSure: true,
       text: 'Should I merge #12 and deploy it?',
     });
   });
@@ -163,6 +164,7 @@ describe('what a working or waiting agent says', () => {
   test("waiting: the dialog's question", () => {
     assert.deepEqual(summaryOf(dialog('Which database is live?'), 'blocked'), {
       isQuestion: true,
+      isSure: true,
       text: 'Which database is live?',
     });
     // Asked before any command: what it is about to do says more.
@@ -248,5 +250,131 @@ describe('reading screens', () => {
     assert.equal(messages.tick(400), false);
     assert.equal(messages.of('x'), null);
     assert.equal(messages.of('gone'), null);
+  });
+});
+
+describe('screens that could mislead', () => {
+  const cases = [
+    [
+      'Codex at work',
+      'working',
+      [
+        '• I will add the retry first.',
+        '',
+        '• Working (12s • esc to interrupt)',
+      ],
+      'I will add the retry first.',
+    ],
+    [
+      'an edit',
+      'working',
+      [
+        '• I will add it.',
+        '',
+        '• Added retry.py (+2 -0)',
+        '    1 +import time',
+      ],
+      'I will add it.',
+    ],
+    [
+      'a message before a table',
+      'done',
+      [
+        '● Checking both.',
+        '',
+        '● The new one is faster:',
+        '',
+        '┌──┬──┐',
+        '│ a│ b│',
+      ],
+      'The new one is faster:',
+    ],
+    [
+      "the turn before the person's message",
+      'working',
+      ['● It is all live.', '', '❯ Now the next thing', '', '✽ Brewing… (3s)'],
+      undefined,
+    ],
+    [
+      "the person's own question",
+      'done',
+      ['● Hello there.', '', '❯ First part', '', '  Is this safe to run?'],
+      undefined,
+    ],
+    [
+      "Claude Code's survey",
+      'done',
+      [
+        '● The login is fixed. Shall I deploy it?',
+        '',
+        '● How is Claude doing this session? (optional)',
+        '  1: Bad  2: Fine',
+      ],
+      'Shall I deploy it?',
+    ],
+    [
+      'a short question',
+      'done',
+      ['● I fixed it.', '', '  Merge **it?**'],
+      'Merge it?',
+    ],
+    [
+      'a question with its mark',
+      'done',
+      ['● Should I merge it?'],
+      'Should I merge it?',
+    ],
+    [
+      'a message that starts like a tool',
+      'done',
+      ['● Before.', '', '● Ran all 40 tests and two of them fail.'],
+      'Ran all 40 tests and two of them fail.',
+    ],
+  ];
+  for (const [name, status, lines, expected] of cases) {
+    test(name, () => {
+      assert.equal(textOf([...lines, '', ...INPUT], status), expected);
+    });
+  }
+
+  test("a question's answers aren't the question", () => {
+    assert.equal(
+      textOf(
+        [
+          ' Which database should I use?',
+          '',
+          ' ❯ 1. Postgres',
+          '   2. SQLite',
+          '      Just testing? Pick this.',
+        ],
+        'blocked',
+      ),
+      'Which database should I use?',
+    );
+  });
+
+  test("OpenCode's permission box", () => {
+    assert.equal(
+      textOf(
+        [
+          '     I will clean up.',
+          '',
+          '  ┃  △ Permission required',
+          '  ┃  $ rm -r build',
+          '  ╹▀▀▀',
+        ],
+        'blocked',
+      ),
+      'Permission required: $ rm -r build',
+    );
+  });
+
+  test('typing in the input box changes nothing', () => {
+    const typed = ['❯ 1. first', '  2. second', '', '  a', '  b', '  c', '  d'];
+    const menu = Array.from({ length: 12 }, (_, i) => `  /command-${i}`);
+    assert.equal(
+      textOf(['● It is live.', '', RULE, ...typed, RULE, ...menu]),
+      'It is live.',
+    );
   });
 });

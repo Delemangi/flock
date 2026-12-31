@@ -30,14 +30,16 @@ export const createMessages = (read) => {
     try {
       const total = read(address, 0, 1)?.total;
       if (!total) return null;
+      let best = null;
       for (const [i, count] of ROWS.entries()) {
         // The first ones already had them all.
         if (i > 0 && total <= ROWS[i - 1]) break;
         const screen = read(address, Math.max(0, total - count), count);
         const said = screen && summaryOf(linesOf(screen.rows), status);
-        if (said) return said;
+        if (said?.isSure) return said;
+        best = said ?? best;
       }
-      return null;
+      return best;
     } catch {
       // Gone meanwhile.
       return null;

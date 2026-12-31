@@ -4,8 +4,10 @@
 
 // Enough for the tooltip; a row shows as much as fits.
 const MAX_LENGTH = 240;
-// The input box is at the bottom, with only a few status lines under it.
+// The input box is at the bottom, with only a few status lines under it, or a
+// menu of commands.
 const BELOW_INPUT = 8;
+const BELOW_MENU = 24;
 // A question or a dialog this many blocks up is still what it waits for.
 const DIALOG_BLOCKS = 12;
 
@@ -21,17 +23,22 @@ const LIST_ITEM = /^(?:[-*]|\d+[.)])\s+/u;
 // A line that starts a block, whatever is above it.
 const STARTS = /^(?:[●•⏺※↳✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
 // The output of a tool, which makes the block above it that tool's.
-const OUTPUT = /^[⎿└├│┌]/u;
+const OUTPUT = /^[⎿└]/u;
 const NOISE = [
   // Tables, boxes, tool calls and headings.
   /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿→←$✱⚙%~#]/u,
   // "✻ Churned for 13s", "✽ Lollygagging… (2m)".
   /^[^\p{Letter}\p{Number}\s]\s+\p{Uppercase_Letter}[\p{Letter}\p{Mark}'-]+(?:…| for \d)/u,
   /^(?:[●•⏺]\s+)?(?:Cogitated|Thought|Worked) for \d/u,
-  /^[●•⏺]\s+(?:Background command|Conversation reverted|Edited|Explored|Exploring|Ran|Running|Updated Plan|Waited|Waiting)\b/u,
-  // "● Bash(git status)", "● Reading 2 files…".
+  // Only as tools write them: a message can start with the same word.
+  /^[●•⏺]\s+(?:Background command "|Conversation reverted|Explored$|Exploring$|Updated Plan$|Wait(?:ed|ing) for background)/u,
+  /^[●•⏺]\s.*\d (?:files?|patterns?|shell commands?)…?(?: · .*)?$/u,
+  /^[●•⏺]\s+(?:Added|Deleted|Edited)\b.*\(\+\d+ -\d+\)/u,
+  /esc to interrupt/u,
+  /How is Claude doing this session/u,
+  // "● Bash(git status)".
   /^[●•⏺]\s+\w+\(/u,
-  /…(?:\s*\([^)]*\))?$/u,
+  /^[^●•⏺].*…(?:\s*\([^)]*\))?$/u,
   // OpenCode's "Build · Model · 1m 47s · 193.4 tok/s".
   /\btok\/s$/u,
 ];
@@ -39,7 +46,10 @@ const NOISE = [
 const EDGE = /^[▀▄█▌▐](?:\s+|$)|\s[▀▄█▌▐]$/u;
 const SENTENCE_END =
   /(?<=[.!?]["')\]]?) (?=[\p{Uppercase_Letter}\p{Number}"'(])/u;
-const ASKS = /\?["')\]]*$/u;
+const ASKS = /[?？]["')\]`*]*$/u;
+const FIRST_ANSWER = /^(?:[❯›]\s*)?1[.)]\s/u;
+const PERMISSION = /Permission required/u;
+const BOX_EDGE = /^[┃△\s]+/u;
 const PICKED_ANSWER = /^\s*[❯›]\s*\d+[.)]\s/u;
 // Asked before any command, so it says nothing by itself.
 const ANY_COMMAND =
@@ -69,6 +79,18 @@ export const linesOf = (rows) => {
 // dialog is up instead.
 const inputStart = (lines) => {
   const last = lines.findLastIndex(Boolean);
+  // Claude Code's is between two rules, however much is typed in it.
+  const closing = lines.findLastIndex((line) => RULE.test(line));
+  const opening = lines
+    .slice(0, Math.max(closing, 0))
+    .findLastIndex((line) => RULE.test(line));
+  if (
+    opening !== -1 &&
+    INPUT.test(lines[opening + 1]) &&
+    last - closing <= BELOW_MENU
+  ) {
+    return opening;
+  }
   const bottom = lines.findLastIndex((line) => INPUT.test(line));
   if (
     bottom !== -1 &&
@@ -76,8 +98,7 @@ const inputStart = (lines) => {
     // A dialog's picked answer ("❯ 1. Yes") isn't an input box.
     !PICKED_ANSWER.test(lines[bottom])
   ) {
-    const above = lines.slice(0, bottom).findLastIndex(Boolean);
-    return above !== -1 && RULE.test(lines[above]) ? above : bottom;
+    return bottom;
   }
   let box = lines.findLastIndex((line) => BOX.test(line));
   if (box === -1 || last - box > BELOW_INPUT) return null;
@@ -118,56 +139,78 @@ const blocksOf = (lines) => {
 const questionIn = (text) =>
   text.split(SENTENCE_END).findLast((sentence) => ASKS.test(sentence)) ?? null;
 
-// A few words, or a line that leads into a list, say too little by themselves.
-const LEAST_WORDS = 4;
+// A few words, or a line that leads into a list, say too little by themselves,
+// unless they ask something. Not every language has spaces.
+const LEAST_LETTERS = 16;
 const isProse = ({ kind, text }) =>
   kind === 'message' ||
   (kind === 'text' &&
-    !text.endsWith(':') &&
-    text.split(' ').length >= LEAST_WORDS);
+    (ASKS.test(text) || (!text.endsWith(':') && text.length >= LEAST_LETTERS)));
 
-const said = (text, isQuestion = false) => {
-  const clean = shorten(text);
-  return clean ? { isQuestion, text: clean } : null;
+const said = (text, { isQuestion = false, isSure = true } = {}) => {
+  const clean = shorten(text.replace(MESSAGE, ''));
+  return clean ? { isQuestion, isSure, text: clean } : null;
 };
+// A paragraph without a mark may only be the end of what it said.
 const saidBy = (block) =>
   block
-    ? said(
-        block.text
-          .replace(RECAP, '')
-          .replace(RECAP_HINT, '')
-          .replace(MESSAGE, ''),
-      )
+    ? said(block.text.replace(RECAP, '').replace(RECAP_HINT, ''), {
+        isSure: block.kind !== 'text',
+      })
     : null;
 
-// A dialog's question; one asked before any command says less than what the
-// agent said it would do.
+// What came after the person's last message. In Claude Code and Codex, plain
+// text right under that is still theirs.
+const turnOf = (blocks) => {
+  const at = blocks.findLastIndex((block) => block.kind === 'person');
+  const turn = blocks.slice(at + 1);
+  if (at === -1 || !INPUT.test(blocks[at].text)) return turn;
+  const start = turn.findIndex(
+    (block) => block.kind !== 'text' && block.kind !== 'item',
+  );
+  return start === -1 ? [] : turn.slice(start);
+};
+
+const lastOf = (blocks, kind) =>
+  blocks.findLast((block) => block.kind === kind);
+
+// A dialog's question, above its answers; one asked before any command says
+// less than what the agent said it would do.
 const fromDialog = (blocks) => {
-  const question = blocks
+  const answers = blocks.findLastIndex((block) =>
+    FIRST_ANSWER.test(block.text),
+  );
+  const question = (answers === -1 ? blocks : blocks.slice(0, answers))
     .slice(-DIALOG_BLOCKS)
     .map((block) => questionIn(block.text))
     .findLast(Boolean);
   if (!question) return null;
-  const message = blocks.findLast((block) => block.kind === 'message');
+  const message = lastOf(turnOf(blocks.slice(0, answers)), 'message');
   return message && ANY_COMMAND.test(question)
     ? saidBy(message)
-    : said(question, true);
+    : said(question, { isQuestion: true });
 };
 
-const fromWorking = (blocks) =>
-  saidBy(
-    blocks.findLast((block) => block.kind === 'message') ??
-      blocks.findLast((block) => block.kind === 'recap'),
-  );
+// OpenCode's, in its side box: what it wants to do is on the next line.
+const fromPermission = (lines) => {
+  const at = lines.findLastIndex((line) => PERMISSION.test(line));
+  if (at === -1) return null;
+  const what = lines
+    .slice(at + 1)
+    .map((line) => line.replace(BOX_EDGE, '').trim())
+    .find(Boolean);
+  return said(what ? `Permission required: ${what}` : 'Permission required', {
+    isQuestion: true,
+  });
+};
 
-const fromFinished = (blocks) => {
-  // Only what came after the person's last message.
-  const turn = blocks.slice(
-    blocks.findLastIndex((block) => block.kind === 'person') + 1,
-  );
+const fromWorking = (turn) =>
+  saidBy(lastOf(turn, 'message') ?? lastOf(turn, 'recap'));
+
+const fromFinished = (turn) => {
   const prose = turn.filter(isProse);
   const question = prose.length > 0 ? questionIn(prose.at(-1).text) : null;
-  if (question) return said(question, true);
+  if (question) return said(question, { isQuestion: true });
   const message = turn.findLastIndex((block) => block.kind === 'message');
   const recap = turn.findLastIndex((block) => block.kind === 'recap');
   // A message starts with what matters; without a mark, only its end is sure.
@@ -179,7 +222,9 @@ const fromFinished = (blocks) => {
 export const summaryOf = (lines, status) => {
   const start = inputStart(lines);
   const blocks = blocksOf(start === null ? lines : lines.slice(0, start));
-  if (status === 'working') return fromWorking(blocks);
-  if (status === 'blocked' && start === null) return fromDialog(blocks);
-  return start === null ? null : fromFinished(blocks);
+  if (status === 'working') return fromWorking(turnOf(blocks));
+  const permission = status === 'blocked' ? fromPermission(lines) : null;
+  if (permission) return permission;
+  if (start !== null) return fromFinished(turnOf(blocks));
+  return status === 'blocked' ? fromDialog(blocks) : null;
 };

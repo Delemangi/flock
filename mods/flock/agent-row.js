@@ -19,8 +19,10 @@ const FIRST_SHARE = '75%';
 // With what it last said under it, a row's second part matters less.
 const FIRST_SHARE_TALL = '90%';
 const SHORT = 6;
-// A first part this long leaves a second one no room worth using.
+// A first part this long leaves a second one no room worth using, unless
+// another row starts the same: then the second one tells them apart.
 const LONG = 20;
+const FIRST_SHARE_ALIKE = '55%';
 
 const rowButton = (flock, t, { id, name, onClick, tip }) =>
   div()
@@ -88,10 +90,15 @@ const helperFold = (flock, t, row) => {
 const note = (t, text) =>
   div().flex_none().text_size(10.5).text_color(t.dim).child(text);
 
+const shareOf = ({ isAlike, tall }) => {
+  if (isAlike) return FIRST_SHARE_ALIKE;
+  return tall ? FIRST_SHARE_TALL : FIRST_SHARE;
+};
+
 // The row's words: its first part, then the second, fainter, and what tells it
 // from one that reads the same.
-const words = (t, row, { idle, tall }) => {
-  const isFull = tall && row.first.length > LONG;
+const words = (t, row, { idle, isAlike, tall }) => {
+  const isFull = tall && !isAlike && row.first.length > LONG;
   const second = isFull ? '' : (row.second ?? '');
   const isShort = second.length <= SHORT;
   return hFlex()
@@ -103,7 +110,7 @@ const words = (t, row, { idle, tall }) => {
       div()
         .min_w(0)
         .when(!isShort, (el) =>
-          el.flex_none().max_w(tall ? FIRST_SHARE_TALL : FIRST_SHARE),
+          el.flex_none().max_w(shareOf({ isAlike, tall })),
         )
         .truncate()
         .text_color(idle ? t.muted : t.foreground)
@@ -150,17 +157,23 @@ export const agentRow = (flock, ctx, row, depth) => {
   const isHovered = flock.hovered === agent.address && Boolean(agent.pane);
   const picked = ctx.picked === agent.address;
   const pic = programIcon(agent.program, 15, t.foreground);
-  const said = flock.messages.of(agent.address);
+  const says = ctx.view.messages && hasMessage(row);
+  const said = says ? flock.messages.of(agent.address) : null;
   const branch = flock.branchOf(agent);
-  const second =
-    ctx.view.messages && hasMessage(row) ? (said?.text ?? branch) : null;
+  const second = says ? (said?.text ?? branch) : null;
   const number = ctx.query ? 0 : ctx.numbers.indexOf(agent.address) + 1;
   const line = hFlex()
     .h(second ? 22 : 28)
     .gap(8)
     .items_center()
     .when(Boolean(pic), (el) => el.child(pic))
-    .child(words(t, row, { idle, tall: Boolean(second) }))
+    .child(
+      words(t, row, {
+        idle,
+        isAlike: ctx.firsts.get(row.first) > 1,
+        tall: Boolean(second),
+      }),
+    )
     .when(Boolean(row.machine), (el) => el.child(note(t, row.machine)))
     .when(ctx.view.helpers && row.helpers.length > 0, (el) =>
       el.child(helperFold(flock, t, row)),

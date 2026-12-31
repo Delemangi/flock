@@ -102,6 +102,14 @@ const saveSet = (key, set) => {
   else localStorage.setItem(key, JSON.stringify([...set]));
 };
 
+const countBy = (list, keyOf) => {
+  const counts = new Map();
+  for (const item of list) {
+    counts.set(keyOf(item), (counts.get(keyOf(item)) ?? 0) + 1);
+  }
+  return counts;
+};
+
 const toggle = (set, value) => {
   if (set.has(value)) set.delete(value);
   else set.add(value);
@@ -380,7 +388,7 @@ export default class Flock extends View {
     this.jump = null;
     // The agents "next" has been to since they needed the person or
     // finished.
-    this.visited = new Set();
+    this.visited = new Map();
     this.messages = createMessages(terminalRows);
     this.branches = new Map();
     this.width = null;
@@ -445,6 +453,17 @@ export default class Flock extends View {
     return this.width !== null && this.width / zoomOf() < NARROW_PX;
   }
 
+  jumpTo(target) {
+    this.see(target);
+    // One without a pane is peeked at, which leaves the focus where it is.
+    const hasPane = agents().some((agent) => agent.address === target);
+    this.jump = hasPane
+      ? null
+      : { from: focused()?.terminal ?? null, to: target };
+    this.reveal(target);
+    goTo(target);
+  }
+
   jumpToNext() {
     if (!this.result) return;
     const at = focused()?.terminal ?? null;
@@ -452,13 +471,9 @@ export default class Flock extends View {
     // the next one then comes after that helper.
     const current = this.jump?.from === at ? this.jump.to : at;
     // The one the person is on is seen as well.
-    this.visited.add(current);
+    this.see(current);
     const target = nextToSee(this.result, current, this.visited);
-    if (!target) return;
-    this.visited.add(target);
-    this.jump = { from: at, to: target };
-    this.reveal(target);
-    goTo(target);
+    if (target) this.jumpTo(target);
   }
 
   // A finished helper without a pane turns idle once looked at, as Herdr does
@@ -529,18 +544,33 @@ export default class Flock extends View {
 
   // Who still needs the person or a look, of those "next" has been to.
   prune(result) {
-    this.visited = new Set(
-      [...result.needing, ...result.finished].filter((address) =>
-        this.visited.has(address),
+    this.visited = new Map(
+      [...this.visited].filter(([address, list]) =>
+        result[list].includes(address),
       ),
     );
   }
 
   // Puts a tab away. The one on screen stays there until the person goes on, so
-  // that goes to who is next.
+  // that goes to who is next, else to the first agent of another tab: showing
+  // one of this tab would bring it back.
   putAway(tab) {
     putAway(tab);
-    if (tab === focused()?.tab) this.jumpToNext();
+    if (tab !== focused()?.tab) return;
+    const inTab = new Set(
+      agents()
+        .filter((agent) => agent.tab === tab)
+        .map((agent) => agent.address),
+    );
+    const others = (list) => list.filter((address) => !inTab.has(address));
+    const { finished, needing, order } = this.result;
+    const target =
+      nextToSee(
+        { finished: others(finished), needing: others(needing) },
+        null,
+        this.visited,
+      ) ?? others(order)[0];
+    if (target) this.jumpTo(target);
   }
 
   render() {
@@ -598,6 +628,10 @@ export default class Flock extends View {
       away,
       // Each agent's and helper's row, by address (scrollTo).
       drawn: new Map(),
+      firsts: countBy(
+        [...result.pinned, ...flatRows(result.groups)],
+        (row) => row.first,
+      ),
       now,
       numbers: result.pinned.map((row) => row.agent.address),
       picked: this.query ? this.picked() : null,
@@ -649,7 +683,7 @@ export default class Flock extends View {
   rows(ctx, result) {
     const { t } = ctx;
     const isEmpty = result.groups.every((g) => g.kind !== 'machine');
-    if (isEmpty && result.total === 0) {
+    if (isEmpty && result.total + result.away.length === 0) {
       return [
         div()
           .px(8)
@@ -765,6 +799,14 @@ export default class Flock extends View {
     this.revealPicked = Boolean(this.query);
     later.stop_propagation();
     later.notify();
+  }
+
+  // Remembers that "next" has been to an agent, and why.
+  see(address) {
+    const list = ['needing', 'finished'].find((name) =>
+      this.result[name].includes(address),
+    );
+    if (list) this.visited.set(address, list);
   }
 
   // The dialog the palette's "Flock" opens: put Flock in place of the

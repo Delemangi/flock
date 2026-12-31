@@ -4,6 +4,7 @@ import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div } from 'gpui-kit';
 import {
   closeOverlay,
+  focused,
   openOverlay,
   props,
   run,
@@ -351,8 +352,10 @@ export const rowMenu = (t) => {
             id: 'away',
             label: p.away ? 'Bring back' : 'Put away',
             onClick: () => {
-              putAway(p.tab, !p.away);
               close();
+              // From the tab on screen, Flock also goes on to the next agent.
+              if (!p.away && p.tab === focused()?.tab) run('flock.away');
+              else putAway(p.tab, !p.away);
             },
           }),
         ),
