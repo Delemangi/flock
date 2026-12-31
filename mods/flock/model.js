@@ -117,16 +117,21 @@ const tellingTitle = (title, agent) => {
   );
 };
 
+// The agent's own title when it says something, else null.
+export const agentTitle = (agent) => {
+  const title = cleanTitle(agent.title);
+  return tellingTitle(title, agent) ? title : null;
+};
+
 // A row's name: the pane's name, a tab someone named, the agent's own
 // title, else its program.
 export const agentName = (agent) => {
   if (agent.pane_name) return String(agent.pane_name);
   const tab = String(agent.tab_name ?? '');
-  if (tab && !AUTO_TAB.test(tab)) return tab;
-  const title = cleanTitle(agent.title);
-  return tellingTitle(title, agent)
-    ? title
-    : String(agent.program?.name || agent.app || agent.address);
+  return tab && !AUTO_TAB.test(tab)
+    ? tab
+    : (agentTitle(agent) ??
+        String(agent.program?.name || agent.app || agent.address));
 };
 
 const programKey = (agent) =>
@@ -183,6 +188,81 @@ export const helperTree = (terminals, address, lead = []) => {
       ...helperTree(terminals, kid.address, [...lead, last ? '' : 'bar']),
     ];
   });
+};
+
+// Where each tab is: its space and its place there, from Herdr's spaces().
+const tabsOf = (spaces) =>
+  new Map(
+    spaces.flatMap((space) =>
+      (space.tabs ?? []).map((tab) => [
+        tab.id,
+        {
+          space: space.id,
+          space_name: space.name,
+          tab: tab.id,
+          tab_index: tab.index,
+          tab_name: tab.name,
+        },
+      ]),
+    ),
+  );
+
+const reports = (t) => t.state === 'live' && Boolean(t.status);
+
+// Helpers without a pane that no agent's row shows: started from a plain
+// terminal, say. Each in the shape of agents(), in its starter's tab, with a
+// null pane.
+export const loneHelpers = ({
+  agents = [],
+  on = null,
+  panes = [],
+  spaces = [],
+  terminals = [],
+}) => {
+  const listed = new Set(agents.map((a) => a.address));
+  const byAddress = new Map(terminals.map((t) => [t.address, t]));
+  const tabOfTerminal = new Map(panes.map((p) => [p.terminal, p.tab]));
+  const tabs = tabsOf(spaces);
+  // The tab its first starter is in, or null when an agent on the way up shows
+  // it already or no pane is at the top. An agent shows only what live
+  // terminals link to it.
+  const homeOf = (terminal) => {
+    const seen = new Set();
+    let { parent } = terminal;
+    let isLinked = true;
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      const starter = byAddress.get(parent);
+      isLinked &&= starter?.state === 'live';
+      if (isLinked && (listed.has(parent) || reports(starter))) return null;
+      if (tabOfTerminal.has(parent)) {
+        return tabs.get(tabOfTerminal.get(parent)) ?? null;
+      }
+      parent = starter?.parent;
+    }
+    return null;
+  };
+  return terminals
+    .filter((t) => t.parent && reports(t) && !listed.has(t.address))
+    .flatMap((t) => {
+      const home = homeOf(t);
+      if (!home) return [];
+      return {
+        ...home,
+        address: t.address,
+        app: t.report?.app ?? null,
+        focused: t.address === on,
+        pane: null,
+        pane_name: t.name || t.template || null,
+        pinned: false,
+        program: t.program ?? {},
+        seq: 0,
+        since: t.status_ms ?? null,
+        // No agent passes its news on, so a finished one says so itself.
+        status: t.status === 'done' ? 'done' : helperStatus(t, new Map()),
+        title: t.title ?? '',
+      };
+    });
 };
 
 const emptyCounts = () => ({ blocked: 0, done: 0, idle: 0, working: 0 });
@@ -252,8 +332,14 @@ const compareOrder = (a, b) =>
     ? a.order - b.order
     : byText(String(a.order), String(b.order));
 
-const bucket = (rows, kind) => {
-  const groups = new Map();
+// `offline`: machines Herdr can't reach, which keep a group without agents.
+const bucket = (rows, kind, offline = []) => {
+  const groups = new Map(
+    offline.map((key) => [
+      key,
+      { key, label: machineName(key), order: `1${key}`, rows: [] },
+    ]),
+  );
   for (const row of rows) {
     const where = groupOf(row, kind);
     const group = groups.get(where.key) ?? { ...where, rows: [] };
@@ -285,7 +371,8 @@ const tellPanesApart = (same, places) => {
     folders.every(Boolean) && new Set(folders).size === folders.length;
   for (const [i, row] of same.entries()) {
     const position = places.get(row.agent.pane)?.position ?? i + 1;
-    row.place = isTold ? folders[i] : `pane ${position}`;
+    if (isTold) row.place = folders[i];
+    else row.place = row.agent.pane ? `pane ${position}` : 'no pane';
   }
 };
 
@@ -362,7 +449,8 @@ const buildGroups = (rows, view, context) => {
       },
     ];
   }
-  return bucket(rows, view.group).map((group) => {
+  const offline = view.group === 'machine' ? context.offline : [];
+  return bucket(rows, view.group, offline).map((group) => {
     const id = `${view.group}:${group.key}`;
     const node = makeNode({ depth: 0, group, id, kind: view.group });
     if (view.inner === 'none')
@@ -532,12 +620,12 @@ const keptRows = (all, view, query) => {
 };
 
 // The rows as drawn: the pinned ones, then the rest in their groups.
-const sections = (rows, { now, places, view }) => {
+const sections = (rows, { now, offline, places, view }) => {
   const pinned = rows.filter((row) => row.agent.pinned);
   tellApart(pinned, places);
   const others = rows.filter((row) => !row.agent.pinned);
   return {
-    groups: buildGroups(others, view, { now, places }).map((node) =>
+    groups: buildGroups(others, view, { now, offline, places }).map((node) =>
       mapRows(node, view),
     ),
     pinned: pinned
@@ -546,9 +634,10 @@ const sections = (rows, { now, places, view }) => {
   };
 };
 
-// The machines with agents, this computer first, each with its count.
-const machineList = (agents) => {
-  const counts = new Map();
+// The machines with agents and those Herdr can't reach, this computer first,
+// each with its count.
+const machineList = (agents, offline) => {
+  const counts = new Map(offline.map((key) => [key, 0]));
   for (const agent of agents) {
     const key = machineOf(agent);
     counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -561,7 +650,8 @@ const machineList = (agents) => {
 };
 
 // Everything the pane draws, from Herdr's agents(), panes() and terminals(),
-// and `on`, the terminal the person is on:
+// `on`, the terminal the person is on, and `offline`, the names of machines
+// Herdr can't reach:
 //   pinned: the pinned rows, first; groups: the rest, grouped;
 //   order: every shown agent's address in drawn order, for agent.next;
 //   needing: every address that needs the person, in the order drawn without
@@ -570,6 +660,7 @@ const machineList = (agents) => {
 export const arrange = ({
   agents = [],
   now = Date.now(),
+  offline = [],
   on = agents.find((agent) => agent.focused)?.address ?? null,
   panes = [],
   query = '',
@@ -578,7 +669,13 @@ export const arrange = ({
   view: given = DEFAULT_VIEW,
 } = {}) => {
   const view = normalizeView(given);
-  const context = { now, places: placesOf(panes), view };
+  const isShown = (key) => !query.trim() && !view.hiddenMachines.includes(key);
+  const context = {
+    now,
+    offline: offline.filter(isShown),
+    places: placesOf(panes),
+    view,
+  };
   const all = toRows({ agents, on, sinceOf, terminals, view });
   const rows = all.filter((row) => !row.nested || row.agent.pinned);
   const kept = keptRows(all, view, query);
@@ -597,7 +694,7 @@ export const arrange = ({
     counts: countStatuses(rows),
     groups,
     hidden: rows.filter((row) => !kept.includes(row)).length,
-    machines: machineList(agents),
+    machines: machineList(agents, offline),
     needing: [...needing],
     order: [...pinned, ...flatRows(groups)].map((row) => row.agent.address),
     pinned,

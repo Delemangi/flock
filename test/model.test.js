@@ -8,6 +8,7 @@ import {
   cleanTitle,
   focusedRows,
   helperStatus,
+  loneHelpers,
   machineOf,
   markStatus,
   matchesQuery,
@@ -44,6 +45,15 @@ const agent = (address, fields = {}) => {
     ...fields,
   };
 };
+
+const live = (address, parent, status) => ({
+  address,
+  name: address,
+  parent,
+  state: 'live',
+  status,
+  status_ms: NOW,
+});
 
 const labels = (nodes) =>
   nodes.map((n) => [
@@ -586,5 +596,62 @@ describe('arrange: finding an agent', () => {
     assert.deepEqual(shown(machine), [['t2', 'web · pane 2']]);
     assert.deepEqual(shown(machine.children[0]), [['t2', 'pane 2']]);
     assert.deepEqual(shown(machine.children[1]), []);
+  });
+});
+
+describe('arrange: nothing out of sight', () => {
+  test('a machine out of reach stays, unless hidden or searched past', () => {
+    const agents = [agent('t1'), agent('vps/t2')];
+    const seen = (options) => {
+      const { groups, machines } = arrange({
+        agents,
+        now: NOW,
+        offline: ['box', 'vps'],
+        ...options,
+      });
+      return [groups.map((g) => [g.label, g.total]), machines.length];
+    };
+    const local = ['This computer', 1];
+    assert.deepEqual(seen({}), [[local, ['box', 0], ['vps', 1]], 3]);
+    const hidden = { view: { hiddenMachines: ['box'] } };
+    assert.deepEqual(seen(hidden), [[local, ['vps', 1]], 3]);
+    assert.deepEqual(seen({ query: 'web' }), [[local, ['vps', 1]], 3]);
+    assert.deepEqual(seen({ view: { group: 'space' } })[0].length, 2);
+  });
+
+  test('a helper started from a plain terminal gets a row of its own', () => {
+    const agents = [agent('t1')];
+    const terminals = [
+      live('t1', null, 'working'),
+      live('t2', null, null),
+      live('under', 't1', 'blocked'),
+      live('lone', 't2', 'blocked'),
+      live('child', 'lone', 'working'),
+      live('script', 't2', null),
+      live('deep', 'script', 'error'),
+      live('elsewhere', 'gone', 'blocked'),
+      // Its starter ended, so the agent's row can't reach it.
+      { ...live('ended', 't1', 'idle'), state: 'finished' },
+      live('cut-off', 'ended', 'done'),
+    ];
+    const panes = [
+      { pane: 'p1', tab: 'tab2', terminal: 't1' },
+      { pane: 'p2', tab: 'tab2', terminal: 't2' },
+    ];
+    const spaces = [
+      { id: 'sp2', name: 'tools', tabs: [{ id: 'tab2', index: 1, name: '1' }] },
+    ];
+    const lone = loneHelpers({ agents, panes, spaces, terminals });
+    assert.deepEqual(
+      lone.map((a) => [a.address, a.status, a.space_name, a.pane]),
+      [
+        ['lone', 'blocked', 'tools', null],
+        ['deep', 'blocked', 'tools', null],
+        ['cut-off', 'done', 'tools', null],
+      ],
+    );
+    const result = arrange({ agents: [...agents, ...lone], terminals });
+    assert.deepEqual(result.needing.toSorted(), ['deep', 'lone', 'under']);
+    assert.equal(result.total, 4);
   });
 });
