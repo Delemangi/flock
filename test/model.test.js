@@ -14,6 +14,7 @@ import {
   matchesQuery,
   nextNeedingYou,
   normalizeView,
+  railParts,
   shownHelpers,
 } from '../mods/flock/model.js';
 
@@ -656,4 +657,37 @@ describe('arrange: nothing out of sight', () => {
     assert.deepEqual(result.needing.toSorted(), ['deep', 'lone', 'under']);
     assert.equal(result.total, 4);
   });
+});
+
+test("a row doesn't repeat its name as its space", () => {
+  const { groups } = arrange({
+    agents: [
+      agent('t1', { space: 's1', space_name: 'plexo', tab_name: 'Plexo' }),
+      agent('t2', { space: 's2', space_name: 'web', tab_name: 'Plexo' }),
+    ],
+    now: NOW,
+    view: { group: 'status', inner: 'none' },
+  });
+  assert.deepEqual(
+    groups[0].rows.map((r) => [r.agent.address, r.detail]).toSorted(),
+    [
+      ['t1', null],
+      ['t2', 'web'],
+    ],
+  );
+});
+
+test('the folded sidebar parts pinned agents and machines', () => {
+  const agents = [
+    agent('t1', { pinned: true }),
+    agent('t2'),
+    agent('t3', { since: NOW - 5 * HOUR, status: 'idle' }),
+    agent('slav/t1'),
+  ];
+  const parts = (view) =>
+    railParts(arrange({ agents, now: NOW, offline: ['mac'], view })).map(
+      (rows) => rows.map((r) => r.agent.address),
+    );
+  assert.deepEqual(parts({}), [['t1'], ['t2', 't3'], ['slav/t1']]);
+  assert.equal(parts({ group: 'program' }).length, 2);
 });

@@ -42,7 +42,7 @@ and keeps many agents on many machines easy to tell apart:
 
 The order Flock draws is the order Herdr's "next agent" and "previous agent"
 keys follow. On a sidebar folded to its rail, Flock shows each agent's icon
-and status.
+and status, with a line between machines.
 
 ![Flock in Herdr's sidebar](preview.png)
 
@@ -82,7 +82,7 @@ palette) opens the view menu. Every copy of Flock shares these settings:
 | Filter chips         | shown or hidden                                 | shown           |
 
 A group of one agent goes without its own header; the row names its space
-instead. Folded groups are remembered per pane.
+instead, unless the agent has the same name. Folded groups are remembered per pane.
 
 ## Palette
 
