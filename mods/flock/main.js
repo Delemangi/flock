@@ -16,7 +16,6 @@ import {
   props,
   run,
   setAgentOrder,
-  settings,
   shared,
   spaces,
   terminals,
@@ -33,9 +32,11 @@ import {
   openMenu,
   openViewMenu,
   rowMenu,
+  seeWindow,
   setView,
   view,
   viewMenu,
+  zoomOf,
 } from './menus.js';
 import {
   ago,
@@ -71,8 +72,9 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
-// The most a row's space or tab takes, so its name has the rest.
-const DETAIL_PX = 90;
+// The most of a row's text its name takes when a space or tab follows, which
+// has the rest.
+const NAME_SHARE = '75%';
 // The sidebar's width when a search unfolds it and Herdr has none saved.
 const SIDEBAR_PX = 268;
 
@@ -215,17 +217,17 @@ export default class Flock extends View {
           .items_center()
           .child(
             div()
-              .min_w(0)
+              .flex_none()
+              .max_w(row.detail ? NAME_SHARE : '100%')
               .truncate()
               .text_color(idle ? t.muted : t.foreground)
               .child(row.name),
           )
           .when(Boolean(row.detail), (el) =>
             el.child(
-              // The name gives way first, down to what this leaves it.
               div()
-                .flex_none()
-                .max_w(DETAIL_PX)
+                .flex_1()
+                .min_w(0)
                 .truncate()
                 .text_size(11.5)
                 .text_color(t.dim)
@@ -547,8 +549,7 @@ export default class Flock extends View {
   }
 
   isNarrow() {
-    const zoom = Number(settings()?.zoom) || 1;
-    return this.width !== null && this.width / zoom < NARROW_PX;
+    return this.width !== null && this.width / zoomOf() < NARROW_PX;
   }
 
   jumpToNeedingYou() {
@@ -662,6 +663,7 @@ export default class Flock extends View {
       this.lastOrder = order;
       setAgentOrder(result.order);
     }
+    seeWindow();
     const narrow = this.isNarrow();
     const ctx = { now, t, view: result.view };
 

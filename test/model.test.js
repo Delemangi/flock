@@ -98,6 +98,8 @@ describe('rows', () => {
     assert.equal(cleanTitle('✦  Working on it'), 'Working on it');
     assert.equal(cleanTitle('⠋ - Thinking'), 'Thinking');
     assert.equal(cleanTitle('[ ! ] Codex task'), 'Codex task');
+    assert.equal(cleanTitle('OC | Fix the build'), 'Fix the build');
+    assert.equal(cleanTitle('OCR | scans'), 'OCR | scans');
     assert.equal(cleanTitle('[web] login'), '[web] login');
     assert.equal(cleanTitle('~/code'), '~/code');
   });

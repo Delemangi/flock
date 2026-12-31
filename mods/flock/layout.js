@@ -100,4 +100,16 @@ export const columnOf = (tree) => {
 // their clicks, so Flock goes into a personal copy of them.
 const SHIPPED = new Set(['main', 'terminals', 'win98']);
 export const isShipped = (name = '') => SHIPPED.has(String(name));
+
+// Space kept between a popup and the window's top and bottom.
+const POPUP_MARGIN = 8;
+
+// A popup's height: its content's, or less in a window too short for that
+// (it scrolls then). `windowPx` counts window pixels, which `zoom` scales;
+// null when not known yet.
+export const fitHeight = (content, windowPx, zoom) =>
+  windowPx === null
+    ? content
+    : Math.min(content, Math.floor(windowPx / zoom) - 2 * POPUP_MARGIN);
+
 export const copyName = (name) => `${name}-flock`;
