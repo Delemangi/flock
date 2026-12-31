@@ -14,7 +14,14 @@ import {
 } from 'herdr';
 
 import { fitHeight } from './layout.js';
-import { GROUPS, machineName, normalizeView, SORTS, TUCKS } from './model.js';
+import {
+  GROUPS,
+  machineName,
+  normalizeView,
+  SORTS,
+  storedView,
+  TUCKS,
+} from './model.js';
 import { peekAt } from './rows.js';
 import { icon } from './widgets.js';
 
@@ -33,7 +40,7 @@ const fitted = (height) => fitHeight(height, seen.height, zoomOf());
 
 export const view = () => normalizeView(shared(VIEW_KEY));
 export const setView = (patch) =>
-  setShared(VIEW_KEY, normalizeView({ ...view(), ...patch }));
+  setShared(VIEW_KEY, storedView({ ...shared(VIEW_KEY), ...patch }));
 
 // Every copy folds or unfolds all its groups once it sees a newer request.
 export const foldAll = (open) => setShared(FOLD_KEY, { at: Date.now(), open });

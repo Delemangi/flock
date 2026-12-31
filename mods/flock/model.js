@@ -77,23 +77,28 @@ export const stampOf = (entry, status, now) => {
   return { ...entry, done: isDone, ...(!isDone && { viewed: now }) };
 };
 
-// The view as stored in Herdr's shared values, with anything unknown or
-// missing back at its default. The second level is never the first one.
-export const normalizeView = (value) => {
+// The view as kept in Herdr's shared values, with anything unknown or missing
+// back at its default. The second level stays as chosen, also while the first
+// one leaves no place for it, so it is back once there is.
+export const storedView = (value) => {
   const view = value && typeof value === 'object' ? value : {};
-  const group = pick(view.group, GROUP_IDS, DEFAULT_VIEW.group);
-  let inner = pick(view.inner, GROUP_IDS, DEFAULT_VIEW.inner);
-  if (group === 'none' || inner === group) inner = 'none';
   return {
     chips: view.chips !== false,
-    group,
+    group: pick(view.group, GROUP_IDS, DEFAULT_VIEW.group),
     helpers: view.helpers !== false,
     hiddenMachines: strings(view.hiddenMachines),
     hiddenStatuses: strings(view.hiddenStatuses, STATUSES),
-    inner,
+    inner: pick(view.inner, GROUP_IDS, DEFAULT_VIEW.inner),
     sort: pick(view.sort, SORT_IDS, DEFAULT_VIEW.sort),
     tuck: pick(view.tuck, TUCK_IDS, DEFAULT_VIEW.tuck),
   };
+};
+
+// The view as drawn: the second level is never the first one.
+export const normalizeView = (value) => {
+  const view = storedView(value);
+  const isUnused = view.group === 'none' || view.inner === view.group;
+  return isUnused ? { ...view, inner: 'none' } : view;
 };
 
 // The machine an agent runs on: the prefix of a remote address ("vps/t7"),

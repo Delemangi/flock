@@ -20,6 +20,7 @@ import {
   railParts,
   shownHelpers,
   stampOf,
+  storedView,
 } from '../mods/flock/model.js';
 
 const NOW = 1_800_000_000_000;
@@ -96,6 +97,23 @@ describe('view', () => {
       'none',
     );
   });
+});
+
+test('the second grouping is back once the first leaves it a place', () => {
+  let stored = storedView({});
+  const choose = (patch) => {
+    stored = storedView({ ...stored, ...patch });
+    return normalizeView(stored).inner;
+  };
+  assert.equal(choose({ group: 'space' }), 'none');
+  assert.equal(choose({ group: 'machine' }), 'space');
+  assert.equal(choose({ group: 'none' }), 'none');
+  assert.equal(choose({ sort: 'name' }), 'none');
+  assert.equal(choose({ group: 'machine' }), 'space');
+  // Chosen off, it stays off.
+  assert.equal(choose({ inner: 'none' }), 'none');
+  choose({ group: 'space' });
+  assert.equal(choose({ group: 'machine' }), 'none');
 });
 
 describe('rows', () => {
