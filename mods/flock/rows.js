@@ -67,7 +67,7 @@ export const rowTip = ({ now }, row, mark) => {
 
 const railLine = (t) => div().flex_none().h(1).mx(10).my(4).bg(t.border);
 
-// The folded sidebar: one row per agent, a line between machines.
+// The folded sidebar: one row per agent, with a line between railParts.
 export const railRows = (ctx, result) => {
   const { t } = ctx;
   const parts = railParts(result);

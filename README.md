@@ -42,7 +42,8 @@ and keeps many agents on many machines easy to tell apart:
 
 The order Flock draws is the order Herdr's "next agent" and "previous agent"
 keys follow. On a sidebar folded to its rail, Flock shows each agent's icon
-and status, with a line between machines.
+and status, with a line after the pinned ones and, grouped by machine, between
+machines.
 
 ![Flock in Herdr's sidebar](preview.png)
 
