@@ -19,12 +19,13 @@ const AGAIN_SILENT_MS = 4_000;
 const SILENT_MS = 60_000;
 
 // How long until a screen is read again, `age` after its agent's status changed.
-const waitOf = ({ age, hasScreen, said, status }) => {
+const waitOf = ({ age, hasScreen, limit, said, status }) => {
   if (status === 'working') {
     return said || age > SILENT_MS ? AGAIN_WORKING_MS : AGAIN_SILENT_MS;
   }
-  // One without a screen yet, as on a machine still connecting, may get one.
-  return hasScreen && age > QUIET_MS ? Infinity : AGAIN_MS;
+  // One without a screen yet, as on a machine still connecting, may get one, and
+  // a limit can go from the screen without a word (/clear).
+  return hasScreen && !limit && age > QUIET_MS ? Infinity : AGAIN_MS;
 };
 
 const isSame = (a, b) =>
@@ -82,7 +83,15 @@ export const createMessages = (read) => {
       entry.limit = limit;
       entry.said = said;
       const age = now - entry.at;
-      entry.next = now + waitOf({ age, hasScreen, said, status: due.status });
+      entry.next =
+        now +
+        waitOf({
+          age,
+          hasScreen,
+          limit,
+          said,
+          status: due.status,
+        });
       return isNew;
     },
     // The agents whose messages may be shown, each with its status and since

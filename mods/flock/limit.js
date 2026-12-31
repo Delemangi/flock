@@ -3,6 +3,7 @@
 // imports so the Node tests can load it.
 
 const DAY_MS = 86_400_000;
+const HALF_YEAR_MS = 180 * DAY_MS;
 // Closer than this, a clock time is clear without its day.
 const SOON_MS = 12 * 3_600_000;
 // One that goes on by itself may take a while to start again.
@@ -47,8 +48,8 @@ export const resetAt = (words, stoppedAt) => {
     month,
     Number(found.day),
   );
-  // Without a year, early January is next year's when it stopped in December.
-  if (!found.year && at.getTime() < stoppedAt - DAY_MS) {
+  // Without a year, January is next year's when it stopped in December.
+  if (!found.year && at.getTime() < stoppedAt - HALF_YEAR_MS) {
     at.setFullYear(at.getFullYear() + 1);
   }
   return at.getTime();

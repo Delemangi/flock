@@ -142,7 +142,7 @@ comes from Herdr, or, for older cores on other machines that don't report it,
 from when Flock saw its state change. It sets the order Herdr's next and
 previous agent keys follow to the order it draws. What an agent last said comes
 from the text on its screen, read again every half minute while it works, then every two minutes until a
-quarter of an hour after it stops, and kept only in memory. Flock sends nothing anywhere and
+quarter of an hour after it stops (longer while it says that a limit stopped it), and kept only in memory. Flock sends nothing anywhere and
 starts no processes.
 
 ## Development

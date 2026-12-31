@@ -226,24 +226,40 @@ const LIMIT =
 const GOES_ON = /^∷ .*(?:continu\w* automatically|automatic continue)/iu;
 const RESUMES = /set to continue automatically/iu;
 const IS_RESET = /limit reset ·|available again/iu;
+// A command of Claude Code's own ("❯ /usage") doesn't set the agent going.
+const COMMAND = /^❯\s+\//u;
+const goesOn = ({ kind, text }) =>
+  MESSAGE.test(text) ||
+  IS_RESET.test(text) ||
+  (kind === 'person' && !COMMAND.test(text));
+
+// A narrow screen can break a line right before a "·", which then doesn't start
+// a block.
+const DOT = /^\s*· /u;
+const joinDots = (lines) => {
+  const joined = [];
+  for (const line of lines) {
+    const isRest = joined.at(-1) && DOT.test(line);
+    joined.push(isRest ? `${joined.pop()} ${line.trim()}` : line);
+  }
+  return joined;
+};
 
 // Whether a usage limit stopped the agent: `resets`, when it is over in Claude
 // Code's words, and `resumes`, whether it then goes on by itself. Null when
-// anything came after the notice.
+// it went on after the notice.
 export const limitIn = (lines, status) => {
   const start = status === 'working' ? null : inputStart(lines);
   if (start === null) return null;
-  const turn = turnOf(blocksOf(lines.slice(0, start)));
-  const at = turn.findLastIndex(({ text }) => LIMIT.test(text));
+  const blocks = blocksOf(joinDots(lines.slice(0, start)));
+  const at = blocks.findLastIndex(({ text }) => LIMIT.test(text));
   if (at === -1) return null;
-  const after = turn.slice(at + 1).map(({ text }) => text);
-  if (after.some((text) => MESSAGE.test(text) || IS_RESET.test(text))) {
-    return null;
-  }
-  const last = after.findLast((text) => GOES_ON.test(text)) ?? '';
+  const after = blocks.slice(at + 1);
+  if (after.some((block) => goesOn(block))) return null;
+  const last = after.findLast(({ text }) => GOES_ON.test(text));
   return {
-    resets: LIMIT.exec(turn[at].text).groups.resets,
-    resumes: RESUMES.test(last),
+    resets: LIMIT.exec(blocks[at].text).groups.resets,
+    resumes: Boolean(last) && RESUMES.test(last.text),
   };
 };
 

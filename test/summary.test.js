@@ -477,6 +477,22 @@ describe('a usage limit that stopped the agent', () => {
     assert.deepEqual(limitOn(...waits), { resets: '9:40pm', resumes: true });
   });
 
+  test('stays through commands, and a break before a dot', () => {
+    const waits = { resets: '9:40pm', resumes: true };
+    const menu = ['', '❯ /rate-limit-options', '', WAITS];
+    assert.deepEqual(limitOn(HIT, ...menu), waits);
+    assert.equal(limitOn(HIT, '', '❯ /usage').resets, '9:40pm');
+    assert.equal(limitOn(HIT, '', '❯ /review', '', '● On it.'), null);
+    const broken = [
+      "  ⎿  You've hit your 5-hour limit",
+      '     · resets 9:40pm (Europe/Skopje)',
+      '',
+      '∷ Usage limit reached',
+      '  · set to continue automatically at 9:40pm',
+    ];
+    assert.deepEqual(limitOn(...broken), waits);
+  });
+
   test('is over once anything follows, and none when only spoken of', () => {
     assert.equal(limitOn(HIT, '', '● All green.'), null);
     assert.equal(limitOn(HIT, '', '❯ go on', '', '● All green.'), null);
@@ -491,8 +507,8 @@ describe('a usage limit that stopped the agent', () => {
     assert.equal(limitIn([...BEFORE, HIT, '', ...INPUT], 'working'), null);
   });
 
-  test('is kept with what the agent last said', () => {
-    const lines = [...BEFORE, HIT, '', ...INPUT];
+  test('is kept with what the agent last said, until it is gone', () => {
+    let lines = [...BEFORE, HIT, '', ...INPUT];
     const messages = createMessages((_address, from, count) => ({
       rows: lines
         .slice(from, from + count)
@@ -504,5 +520,10 @@ describe('a usage limit that stopped the agent', () => {
     assert.equal(messages.tick(0), true);
     assert.equal(messages.limitOf('t1').resets, '9:40pm');
     assert.equal(messages.of('t1').text, 'I will run the tests next.');
+    const HOUR = 3_600_000;
+    messages.tick(HOUR);
+    lines = INPUT;
+    messages.tick(2 * HOUR);
+    assert.equal(messages.limitOf('t1'), null);
   });
 });

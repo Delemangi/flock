@@ -13,6 +13,7 @@ test('the time a limit names, from when the agent stopped', () => {
   assert.equal(resetAt('Jan 1, 2027, 8pm', STOPPED), on(2_027, 0, 1, 20));
   assert.equal(resetAt('Jan 2, 8pm', STOPPED), on(2_027, 0, 2, 20));
   assert.equal(resetAt('Dec 31, 11pm', STOPPED), on(2_026, 11, 31, 23));
+  assert.equal(resetAt('Dec 29, 8pm', STOPPED), on(2_026, 11, 29, 20));
   // The month's last day when it stopped, a shorter month after.
   assert.equal(resetAt('Feb 3, 2027, 8am', STOPPED), on(2_027, 1, 3, 8));
   assert.equal(resetAt('soon', STOPPED), null);
