@@ -98,7 +98,8 @@ palette) opens the view menu. Every copy of Flock shares these settings:
 | Filter chips         | shown or hidden                                 | shown           |
 
 A group of one agent goes without its own header; the row names its space
-instead, unless the agent has the same name. Folded groups are remembered per pane.
+instead, unless the agent has the same name. Folded groups are
+remembered.
 
 ## Palette
 
