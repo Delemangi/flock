@@ -85,6 +85,8 @@ const SHORT_DETAIL = 6;
 // How long a row to scroll to may take to be drawn: going to an agent in a
 // folded group draws it once Herdr has moved there.
 const REVEAL_MS = 2_000;
+// The headers that can be over the first agent: its group's and its space's.
+const TOP_ITEMS = 2;
 // The sidebar's width when a search unfolds it and Herdr has none saved.
 const SIDEBAR_PX = 268;
 
@@ -646,7 +648,7 @@ export default class Flock extends View {
       view: result.view,
     };
     const drawnRows = narrow ? railRows(ctx, result) : this.rows(ctx, result);
-    this.scrollTo(ctx, drawnRows);
+    this.scrollTo(ctx, drawnRows, narrow);
 
     return vFlex()
       .id('flock')
@@ -679,7 +681,11 @@ export default class Flock extends View {
 
   // Scrolls to an agent's or helper's row, once it is drawn.
   reveal(address) {
-    this.wanted = { address, until: Date.now() + REVEAL_MS };
+    this.wanted = {
+      address,
+      shownNarrow: null,
+      until: Date.now() + REVEAL_MS,
+    };
   }
 
   rows(ctx, result) {
@@ -722,16 +728,18 @@ export default class Flock extends View {
   }
 
   // Scrolls to the highlighted match when it moved, or to the row asked for
-  // (reveal). The first row takes the header above it along.
-  scrollTo(ctx, drawn) {
-    const address = this.revealPicked ? ctx.picked : this.wanted?.address;
-    this.revealPicked = false;
+  // (reveal), again if the sidebar folds or unfolds just then.
+  scrollTo(ctx, drawn, narrow) {
     if (this.wanted && ctx.now > this.wanted.until) this.wanted = null;
+    const isNew = this.wanted && this.wanted.shownNarrow !== narrow;
+    const asked = isNew ? this.wanted.address : null;
+    const address = this.revealPicked ? ctx.picked : asked;
+    this.revealPicked = false;
     const at = drawn.indexOf(ctx.drawn.get(address));
     if (at === -1) return;
-    const first = ctx.drawn.values().next().value;
-    this.scroll.scroll_to_item(drawn[at] === first ? 0 : at);
-    if (this.wanted?.address === address) this.wanted = null;
+    // One right under the first headers takes them along.
+    this.scroll.scroll_to_item(at <= TOP_ITEMS ? 0 : at);
+    if (address === asked) this.wanted.shownNarrow = narrow;
   }
 
   searchBox(t) {
@@ -893,7 +901,10 @@ export default class Flock extends View {
             .text_color(t.blocked)
             .cursor_pointer()
             .tooltip('Go to the next agent that needs you')
-            .on_click(() => this.jumpToNeedingYou())
+            .on_click((_event, later) => {
+              this.jumpToNeedingYou();
+              later.notify();
+            })
             .child(`${needing} need${needing === 1 ? 's' : ''} you`),
         ),
       )

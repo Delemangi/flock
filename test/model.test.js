@@ -115,7 +115,12 @@ describe('rows', () => {
     for (const title of ['Bump @types/node to 24', '@types/node: bump it']) {
       assert.equal(agentName(agent('t1', { title })), title);
     }
-    for (const title of ['me@host: ~/code', 'me@host:/srv', 'me@a.com']) {
+    for (const title of [
+      'me@host: ~/code',
+      'me@host:/srv',
+      'me@a.com',
+      String.raw`me@PC C:\src`,
+    ]) {
       assert.equal(agentName(agent('t1', { title })), CLAUDE);
     }
   });

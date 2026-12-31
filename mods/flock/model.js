@@ -105,7 +105,7 @@ export const cleanTitle = (title = '') =>
 const AUTO_TAB = /^\d+$/u;
 const PATH = /^(?:[~/]|[A-Za-z]:\\)/u;
 // A shell's "me@host: ~/code", or an account's bare "me@example.com".
-const AT_HOST = /^[^\s@]+@[^\s/:@~]+(?::?\s*[/~]|:?$)/u;
+const AT_HOST = /^[^\s@]+@[^\s/:@~]+(?::?\s*(?:[/~]|[a-z]:\\)|:?$)/iu;
 
 // Whether a title says something about the work, not only which program or
 // folder it is.
