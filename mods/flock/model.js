@@ -174,10 +174,11 @@ const haystack = (agent) =>
 
 const SPACES = /\s+/u;
 
-export const matchesQuery = (agent, query = '') => {
+// `about`: more to look through, such as its branch and what it last said.
+export const matchesQuery = (agent, query = '', about = '') => {
   const words = String(query).toLowerCase().split(SPACES).filter(Boolean);
   if (words.length === 0) return true;
-  const text = haystack(agent);
+  const text = `${haystack(agent)} ${about.toLowerCase()}`;
   return words.every((word) => text.includes(word));
 };
 
@@ -335,7 +336,8 @@ const groupOf = (row, kind) => {
         order: row.spaceOrder,
       };
     case 'status': {
-      const status = rowStatus(row);
+      const own = rowStatus(row);
+      const status = own === 'idle' && row.held ? 'done' : own;
       return {
         key: status,
         label: STATUS_NAMES[status] ?? status,
@@ -575,7 +577,16 @@ const onlyHelper = (helpers, on) =>
 // Each agent as a row, with its helpers and its urgency: its own status, or a
 // helper's when that is more urgent (a helper's "done" is no news). `nested`:
 // a helper with a pane of its own, which an agent's tree has too.
-const toRows = ({ agents, on, sinceOf, terminals, view, viewedOf }) => {
+const toRows = ({
+  aboutOf,
+  agents,
+  held,
+  on,
+  sinceOf,
+  terminals,
+  view,
+  viewedOf,
+}) => {
   const listed = new Map(agents.map((a) => [a.address, a.status]));
   const trees = new Map(
     agents.map((a) => [a.address, helperTree(terminals, a.address)]),
@@ -596,7 +607,10 @@ const toRows = ({ agents, on, sinceOf, terminals, view, viewedOf }) => {
     }));
     const isOn = (h) => h.terminal.address === on;
     return {
+      about: aboutOf(agent),
       agent,
+      // Still grouped as finished, though looked at.
+      held: agent.address === held,
       // With helpers switched off, only the one the person is on.
       helpers: view.helpers ? helpers : onlyHelper(helpers, on),
       // The person is on it or on one of its helpers.
@@ -623,7 +637,7 @@ const toRows = ({ agents, on, sinceOf, terminals, view, viewedOf }) => {
 const passes = (row, view, query) => {
   const { agent } = row;
   // A search looks through every agent, filtered out or not.
-  if (String(query).trim()) return matchesQuery(agent, query);
+  if (String(query).trim()) return matchesQuery(agent, query, row.about);
   if (row.here || agent.pinned) return true;
   if (view.hiddenMachines.includes(machineOf(agent))) return false;
   return !view.hiddenStatuses.includes(rowStatus(row));
@@ -691,14 +705,18 @@ const machineList = (agents, offline) => {
 //   picks: what a search's arrow keys go through, in drawn order: the shown
 //   agents and, under them, the helpers with a pane that match too;
 //   (`viewedOf`: when the person looked at an agent that had finished, which
-//   then stays in place as long as any idle one);
+//   then stays in place as long as any idle one; `held`: the one just looked
+//   at, which stays under Done until the person goes on; `aboutOf`: what else a
+//   search looks through);
 //   needing: every address that needs the person, in the order drawn without
 //   filters; finished: the finished agents not looked at yet, the longest
 //   waiting first; away: the rows put away with their tab; counts / machines:
 //   what the filter chips offer; hidden: rows filtered out.
 export const arrange = ({
+  aboutOf = () => '',
   agents = [],
   away = new Set(),
+  held = null,
   now = Date.now(),
   offline = [],
   on = agents.find((agent) => agent.focused)?.address ?? null,
@@ -717,7 +735,16 @@ export const arrange = ({
     places: placesOf(panes),
     view,
   };
-  const all = toRows({ agents, on, sinceOf, terminals, view, viewedOf });
+  const all = toRows({
+    aboutOf,
+    agents,
+    held,
+    on,
+    sinceOf,
+    terminals,
+    view,
+    viewedOf,
+  });
   const own = all.filter((row) => !row.nested || row.agent.pinned);
   const rows = own.filter((row) => !isAway(row, away));
   // A search finds the ones put away too.
@@ -819,6 +846,26 @@ export const nextToSee = (
     null
   );
 };
+
+// Whether the person, on terminal `on`, is at an agent: on it or on one of its
+// helpers.
+export const isAtAgent = (terminals, address, on) =>
+  address !== null &&
+  (address === on ||
+    helperTree(terminals, address).some((h) => h.terminal.address === on));
+
+// The highlighted search result: the agent and its place among the results.
+export const pickAt = (picks, at) => ({
+  address: picks[at] ?? null,
+  at: Math.max(0, at),
+});
+
+// Whom the highlight is on: the same agent while it matches, else the one now in
+// its place.
+export const pickOf = (picks, { address, at }) =>
+  picks.includes(address)
+    ? address
+    : (picks[Math.min(at, picks.length - 1)] ?? null);
 
 // How long ago, short: "<1m", "12m", "3h", "2d".
 export const ago = (ms) => {

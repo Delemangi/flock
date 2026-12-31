@@ -8,12 +8,15 @@ import {
   cleanTitle,
   focusedRows,
   helperStatus,
+  isAtAgent,
   loneHelpers,
   machineOf,
   markStatus,
   matchesQuery,
   nextToSee,
   normalizeView,
+  pickAt,
+  pickOf,
   railParts,
   shownHelpers,
   stampOf,
@@ -792,6 +795,59 @@ describe('looking at a finished agent leaves every row in place', () => {
   test('until it is idle for long', () => {
     assert.deepEqual(orderOf('idle', NOW - 2 * HOUR), [['t1', 't3'], ['t4']]);
   });
+});
+
+const byStatus = (status, held) =>
+  arrange({
+    agents: agentsWith(status),
+    held,
+    now: NOW,
+    view: { group: 'status', inner: 'none', tuck: 'off' },
+  }).groups.map((node) => [node.key, ...node.rows.map((r) => r.agent.address)]);
+
+test('grouped by status, a finished agent just looked at stays under Done', () => {
+  assert.deepEqual(byStatus('idle', 't2'), byStatus('done', null));
+  assert.deepEqual(byStatus('idle', null).at(-1), ['idle', 't2']);
+  // Working again, it goes where it belongs.
+  assert.deepEqual(byStatus('working', 't2'), byStatus('working', null));
+});
+
+const foundBy = (query) =>
+  arrange({
+    aboutOf: (a) => (a.address === 't1' ? 'fix/login Deploy it tonight?' : ''),
+    agents: agentsWith('idle'),
+    now: NOW,
+    query,
+  }).order;
+
+test('the highlighted result stays on its agent as results come and go', () => {
+  const first = pickOf(['t1', 't2'], { address: null, at: 0 });
+  assert.equal(first, 't1');
+  const second = pickAt(['t1', 't2', 't3'], 1);
+  assert.equal(pickOf(['t2', 't3'], second), 't2');
+  assert.equal(pickOf(['t0', 't1', 't2'], second), 't2');
+  // Gone: the one in its place, or the last.
+  assert.equal(pickOf(['t1', 't3'], second), 't3');
+  assert.equal(pickOf(['t1'], second), 't1');
+  assert.equal(pickOf([], second), null);
+  assert.equal(pickOf(['t1'], pickAt([], -1)), 't1');
+});
+
+test('being on a helper is being at its agent', () => {
+  const terminals = [
+    { address: 't1', parent: null, state: 'live' },
+    { address: 'h1', parent: 't1', state: 'live' },
+  ];
+  assert.equal(isAtAgent(terminals, 't1', 't1'), true);
+  assert.equal(isAtAgent(terminals, 't1', 'h1'), true);
+  assert.equal(isAtAgent(terminals, 't1', 't2'), false);
+  assert.equal(isAtAgent(terminals, null, null), false);
+});
+
+test('a search finds an agent by its branch and what it last said', () => {
+  assert.deepEqual(foundBy('deploy'), ['t1']);
+  assert.deepEqual(foundBy('FIX/login tonight'), ['t1']);
+  assert.deepEqual(foundBy('nothing like it'), []);
 });
 
 test('what Flock remembers of an agent', () => {

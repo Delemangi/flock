@@ -53,8 +53,11 @@ import {
   arrange,
   flatRows,
   focusedRows,
+  isAtAgent,
   loneHelpers,
   nextToSee,
+  pickAt,
+  pickOf,
   shownHelpers,
   stampOf,
 } from './model.js';
@@ -71,6 +74,8 @@ const REDRAW_MS = 60_000;
 const READ_MS = 400;
 // When a state change is forgotten once its agent is gone.
 const FORGET_MS = 30 * 86_400_000;
+// The first search result.
+const FIRST_PICK = { address: null, at: 0 };
 
 // How long a row to scroll to may take to be drawn: going to an agent in a
 // folded group draws it once Herdr has moved there.
@@ -196,7 +201,7 @@ export default class Flock extends View {
   closeSearch() {
     this.input.set_value('');
     this.query = '';
-    this.pick = 0;
+    this.pick = FIRST_PICK;
     this.searching = false;
     this.input.blur();
     this.focusSoon = false;
@@ -380,12 +385,16 @@ export default class Flock extends View {
     this.seen = loadJson('seen', {});
     this.foldAt = Date.now();
     this.query = '';
-    this.pick = 0;
+    this.pick = FIRST_PICK;
     this.rail = null;
     this.focusSoon = false;
     this.searching = false;
     this.hovered = null;
     this.jump = null;
+    // The finished agent just looked at, until the person goes on, and the
+    // terminal they were on last.
+    this.held = null;
+    this.lastOn = null;
     // The agents "next" has been to since they needed the person or
     // finished.
     this.visited = new Map();
@@ -400,7 +409,7 @@ export default class Flock extends View {
     this.input = InputState.new({ placeholder: 'Filter agents' });
     this.input.on('change', (_event, later) => {
       this.query = this.input.value().trim();
-      this.pick = 0;
+      this.pick = FIRST_PICK;
       this.revealPicked = Boolean(this.query);
       later.notify();
     });
@@ -484,6 +493,7 @@ export default class Flock extends View {
       const entry = this.seen[agent.address];
       if (agent.focused && !entry.looked) {
         entry.looked = true;
+        this.held = agent.address;
         localStorage.setItem('seen', JSON.stringify(this.seen));
       }
       if (entry.looked) agent.status = 'idle';
@@ -520,6 +530,14 @@ export default class Flock extends View {
       .child(text);
   }
 
+  // Moves the highlight, which then stays on that agent while results come and
+  // go.
+  movePick(step) {
+    const picks = this.result?.picks ?? [];
+    const at = picks.indexOf(this.picked()) + step;
+    this.pick = pickAt(picks, Math.max(0, Math.min(at, picks.length - 1)));
+  }
+
   openSearch() {
     // A folded sidebar has no room for the box, so it unfolds meanwhile.
     if (this.isNarrow()) {
@@ -538,8 +556,7 @@ export default class Flock extends View {
 
   // The highlighted search result: the arrow keys move it, Enter goes to it.
   picked() {
-    const picks = this.result?.picks ?? [];
-    return picks[Math.min(this.pick, picks.length - 1)] ?? null;
+    return pickOf(this.result?.picks ?? [], this.pick);
   }
 
   // Who still needs the person or a look, of those "next" has been to.
@@ -591,8 +608,12 @@ export default class Flock extends View {
     const lone = loneHelpers(known);
     const list = [...known.agents, ...lone];
     const now = Date.now();
-    this.track(list, now);
+    this.track(list, on, now);
     this.lookAt(lone);
+    if (on !== this.lastOn && !isAtAgent(known.terminals, this.held, on)) {
+      this.held = null;
+    }
+    this.lastOn = on;
     const away = new Set(
       known.spaces.flatMap((s) =>
         s.tabs.filter((tab) => tab.settled).map((tab) => tab.id),
@@ -600,8 +621,13 @@ export default class Flock extends View {
     );
     this.branches = new Map(known.panes.map((p) => [p.pane, p.branch]));
     const result = arrange({
+      aboutOf: (a) =>
+        [this.branches.get(a.pane), this.messages.of(a.address)?.text]
+          .filter(Boolean)
+          .join(' '),
       agents: list,
       away,
+      held: this.held,
       now,
       offline: machineStates()
         .filter((m) => m.name && m.layout === 'unavailable')
@@ -615,9 +641,12 @@ export default class Flock extends View {
       viewedOf: (a) => this.seen[a.address]?.viewed ?? null,
     });
     this.result = result;
+    if (this.query) {
+      this.pick = pickAt(result.picks, result.picks.indexOf(this.picked()));
+    }
     this.prune(result);
     this.messages.want(
-      list.map(({ address, status }) => ({ address, status })),
+      list.map(({ address, since, status }) => ({ address, since, status })),
       now,
     );
     this.applyFoldRequest(result);
@@ -784,18 +813,17 @@ export default class Flock extends View {
   // Up and Down move the highlight (shown only with something typed, when
   // every match is drawn), Escape puts the search box away.
   searchKey(event, later) {
-    const last = (this.result?.picks.length ?? 0) - 1;
     const keystroke =
       this.query || event.keystroke === 'escape' ? event.keystroke : null;
     switch (keystroke) {
       case 'down':
-        this.pick = Math.max(0, Math.min(this.pick + 1, last));
+        this.movePick(1);
         break;
       case 'escape':
         this.closeSearch();
         break;
       case 'up':
-        this.pick = Math.max(0, Math.min(this.pick, last) - 1);
+        this.movePick(-1);
         break;
       default:
         return;
@@ -956,13 +984,15 @@ export default class Flock extends View {
 
   // Stamps agents whose state changed. Done and idle count as one: looking at
   // a finished agent turns it idle, which isn't the agent doing anything.
-  track(list, now) {
+  track(list, on, now) {
     let dirty = false;
     for (const agent of list) {
       const entry = this.seen[agent.address];
       const next = stampOf(entry, agent.status, now);
       if (next === entry) continue;
       this.seen[agent.address] = next;
+      // Not one looked at on another Herdr.
+      if (agent.address === on && next.viewed === now) this.held = on;
       dirty = true;
     }
     if (!dirty) return;

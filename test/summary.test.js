@@ -241,6 +241,57 @@ describe('reading screens', () => {
     assert.equal(reads.length, 2);
   });
 
+  // How often one agent's screen is looked at, over some minutes.
+  const looksIn = (address, status, [from, to]) => {
+    let looks = 0;
+    const messages = createMessages((...args) => {
+      if (args[2] === 1) looks += 1;
+      return read(...args);
+    });
+    messages.want([{ address, status }], 0);
+    for (let now = 0; now < to * 60_000; now += 400) {
+      if (now === from * 60_000) looks = 0;
+      messages.tick(now);
+    }
+    return looks;
+  };
+
+  test('one that stopped long ago is left alone', () => {
+    screens.set('old', ['● It is live.', ...INPUT]);
+    assert.ok(looksIn('old', 'idle', [0, 10]) > 3);
+    assert.equal(looksIn('old', 'idle', [20, 60]), 0);
+    // One without a screen may get one.
+    screens.set('late', null);
+    assert.ok(looksIn('late', 'idle', [20, 60]) > 10);
+  });
+
+  test('one that ran while its machine was away is read again', () => {
+    screens.set('vps/t1', ['● First.', ...INPUT]);
+    const messages = createMessages(read);
+    const want = (since, now) =>
+      messages.want([{ address: 'vps/t1', since, status: 'idle' }], now);
+    const HOUR = 3_600_000;
+    want(1, 0);
+    messages.tick(0);
+    messages.tick(HOUR);
+    screens.set('vps/t1', ['● Second.', ...INPUT]);
+    want(1, 2 * HOUR);
+    messages.tick(3 * HOUR);
+    assert.equal(messages.of('vps/t1').text, 'First.');
+    want(2, 4 * HOUR);
+    messages.tick(4 * HOUR + 1_000);
+    assert.equal(messages.of('vps/t1').text, 'Second.');
+    // Gone, nothing it said is kept.
+    messages.want([], 5 * HOUR);
+    assert.equal(messages.of('vps/t1'), null);
+  });
+
+  test('one that works without a word is read less often after a while', () => {
+    screens.set('mute', ['']);
+    assert.ok(looksIn('mute', 'working', [0, 1]) > 10);
+    assert.ok(looksIn('mute', 'working', [2, 4]) <= 4);
+  });
+
   test('an agent without a screen, or gone, has none', () => {
     const messages = createMessages(read);
     screens.set('x', null);

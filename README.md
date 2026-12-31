@@ -24,7 +24,8 @@ and keeps many agents on many machines easy to tell apart:
   one leaves it where it is. Idle agents untouched for a day are drawn
   fainter.
 - **What needs you, first.** Rows go by who needs you, then by the latest change; or
-  by last change, name or space order. Looking at an agent never moves it. The heading says how many agents need
+  by last change, name or space order. Looking at an agent never
+  moves it; grouped by status, a finished one goes to Idle once you go on. The heading says how many agents need
   you, or else how many finished; click it, or run "Go to the next agent that
   needs you or finished" from the palette. It goes to those that need you, then
   to the finished ones you haven't looked at, the longest waiting first, also
@@ -32,7 +33,7 @@ and keeps many agents on many machines easy to tell apart:
 - **Filters.** Chips for every status and each machine hide or show their rows.
   The search box looks through every agent, hidden by a chip or not, and
   matches every word against the row's name, space, tab, title, program,
-  machine and status. A search also shows matches in folded groups,
+  machine, status, branch and what it last said. A search also shows matches in folded groups,
   collapsed idle agents and folded helpers; ↑ and ↓ pick one and scroll to it, Enter goes to it and puts the box
   away, and so does Escape without going anywhere. The chips never hide the
   agent you're on or pinned agents. On a folded sidebar, a search unfolds it
@@ -131,13 +132,13 @@ gives. On macOS, use `cmd-alt-n`, `cmd-alt-1` and so on.
 ## How it works
 
 Flock reads Herdr's live `agents()`, `terminals()` (for helpers) and `panes()`
-(for folders) on every change and draws them grouped; it polls nothing, and
-redraws once a minute only so the "12m" times stay right. An agent's time
+(for folders) on every change and draws them grouped, and
+redraws once a minute so the "12m" times stay right. An agent's time
 comes from Herdr, or, for older cores on other machines that don't report it,
 from when Flock saw its state change. It sets the order Herdr's next and
 previous agent keys follow to the order it draws. What an agent last said comes
-from the text on its screen, read again every half minute while it works and every two minutes after, and
-kept only in memory. Flock sends nothing anywhere and
+from the text on its screen, read again every half minute while it works, then every two minutes until a
+quarter of an hour after it stops, and kept only in memory. Flock sends nothing anywhere and
 starts no processes.
 
 ## Development
