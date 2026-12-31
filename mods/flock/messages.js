@@ -1,0 +1,80 @@
+// What each agent last said, read from its screen now and then and kept only
+// in memory. Free of Herdr imports so the Node tests can load it.
+import { linesOf, summaryOf } from './summary.js';
+
+// How many of the last rows are read: few first, as each costs time, then, when
+// they don't say, the most Herdr gives at once.
+const ROWS = [60, 128];
+// An agent draws its last words just after it says it is done.
+const SETTLE_MS = 700;
+// When a screen is read again: a working agent says new things, and a recap
+// comes some minutes after the end.
+const AGAIN_WORKING_MS = 15_000;
+const AGAIN_MS = 60_000;
+// One that starts work has said nothing yet.
+const AGAIN_SILENT_MS = 4_000;
+
+const waitOf = (status, said) => {
+  if (status !== 'working') return AGAIN_MS;
+  return said ? AGAIN_WORKING_MS : AGAIN_SILENT_MS;
+};
+
+const isSame = (a, b) => a?.text === b?.text && a?.isQuestion === b?.isQuestion;
+
+// `read` is Herdr's terminalRows(terminal, from, count).
+export const createMessages = (read) => {
+  const known = new Map();
+  let wanted = [];
+
+  const look = (address, status) => {
+    try {
+      const total = read(address, 0, 1)?.total;
+      if (!total) return null;
+      for (const [i, count] of ROWS.entries()) {
+        // The first ones already had them all.
+        if (i > 0 && total <= ROWS[i - 1]) break;
+        const screen = read(address, Math.max(0, total - count), count);
+        const said = screen && summaryOf(linesOf(screen.rows), status);
+        if (said) return said;
+      }
+      return null;
+    } catch {
+      // Gone meanwhile.
+      return null;
+    }
+  };
+
+  return {
+    of: (address) => known.get(address)?.said ?? null,
+    // Reads the screen that has been due the longest, one at a time so drawing
+    // never waits long; true when it says something new.
+    tick: (now) => {
+      const [due] = wanted
+        .filter(({ address }) => known.get(address).next <= now)
+        .toSorted(
+          (a, b) => known.get(a.address).next - known.get(b.address).next,
+        );
+      if (!due) return false;
+      const entry = known.get(due.address);
+      const said = look(due.address, due.status);
+      const isNew = !isSame(entry.said, said);
+      entry.said = said;
+      entry.next = now + waitOf(due.status, said);
+      return isNew;
+    },
+    // The agents whose messages are drawn, each with its status. One whose
+    // status changed is read again soon.
+    want: (list, now) => {
+      wanted = list;
+      for (const { address, status } of list) {
+        const entry = known.get(address);
+        const state = status === 'done' ? 'idle' : status;
+        if (!entry) known.set(address, { next: now, said: null, state });
+        else if (entry.state !== state) {
+          entry.state = state;
+          entry.next = now + SETTLE_MS;
+        }
+      }
+    },
+  };
+};

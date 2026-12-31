@@ -7,12 +7,13 @@ import {
   arrange,
   cleanTitle,
   focusedRows,
+  hasMessage,
   helperStatus,
   loneHelpers,
   machineOf,
   markStatus,
   matchesQuery,
-  nextNeedingYou,
+  nextToSee,
   normalizeView,
   railParts,
   shownHelpers,
@@ -56,6 +57,10 @@ const live = (address, parent, status) => ({
   status,
   status_ms: NOW,
 });
+
+// What a row says, as it reads.
+const textOf = (row) =>
+  [row.first, row.second, row.detail].filter(Boolean).join(' · ');
 
 const labels = (nodes) =>
   nodes.map((n) => [
@@ -184,8 +189,8 @@ describe('arrange', () => {
       ],
     );
     // A space of one names itself on its row.
-    assert.equal(local.children[1].rows[0].detail, 'docs');
-    assert.equal(local.children[0].rows[0].detail, null);
+    assert.equal(local.children[1].rows[0].first, 'docs');
+    assert.equal(local.children[0].rows[0].second, null);
     assert.equal(result.total, 5);
     assert.deepEqual(
       result.machines.map((m) => [m.label, m.count]),
@@ -225,7 +230,7 @@ describe('arrange', () => {
       ['slav/t1', 'slav/t2'],
     );
     // Their space's header is gone, so the row says it.
-    assert.equal(slav.tucked[0].detail, 'web');
+    assert.equal(slav.tucked[0].first, 'web');
     const never = arrange({ agents, now: NOW, view: { tuck: 'off' } })
       .groups[0];
     assert.equal(never.tucked.length, 0);
@@ -354,7 +359,7 @@ describe('arrange: filters and helpers', () => {
       ],
     );
     assert.equal(result.counts.blocked, 1);
-    assert.equal(nextNeedingYou(result), 'h1');
+    assert.equal(nextToSee(result), 'h1');
     const hidden = arrange({
       agents,
       now: NOW,
@@ -381,9 +386,9 @@ describe('arrange: filters and helpers', () => {
     ];
     const rows = arrange({ agents, now: NOW, view: { inner: 'none' } })
       .groups[0].rows;
-    assert.deepEqual(rows.map((r) => r.detail).toSorted(), [
-      'web · tab 1',
-      'web · tab 2',
+    assert.deepEqual(rows.map(textOf).toSorted(), [
+      'web · Claude Code · tab 1',
+      'web · Claude Code · tab 2',
     ]);
   });
 
@@ -398,10 +403,10 @@ describe('arrange: filters and helpers', () => {
       now: NOW,
       view: { group: 'none', sort: 'opened' },
     });
-    assert.equal(nextNeedingYou(result, null), 't1');
-    assert.equal(nextNeedingYou(result, 't1'), 't3');
-    assert.equal(nextNeedingYou(result, 't3'), 't1');
-    assert.equal(nextNeedingYou(arrange({ agents: [agent('t9')] })), null);
+    assert.equal(nextToSee(result, null), 't1');
+    assert.equal(nextToSee(result, 't1'), 't3');
+    assert.equal(nextToSee(result, 't3'), 't1');
+    assert.equal(nextToSee(arrange({ agents: [agent('t9')] })), null);
   });
 
   test('agents whose core gives no time use the time Flock saw them change', () => {
@@ -449,7 +454,7 @@ describe('arrange: finding an agent', () => {
         agent(address, { focused: address === on, seq: 1, status: 'blocked' }),
       );
       const view = { hiddenStatuses: ['blocked'] };
-      current = nextNeedingYou(arrange({ agents, now: NOW, view }), on);
+      current = nextToSee(arrange({ agents, now: NOW, view }), on);
       visited.push(current);
     }
     assert.deepEqual(visited.toSorted(), ['t1', 't2', 't3']);
@@ -580,7 +585,7 @@ describe('arrange: finding an agent', () => {
         paneOf('t1', '/home/me/api/'),
         paneOf('t2', String.raw`C:\work\site`),
       ]),
-      ['web · api', 'web · site', 'web'],
+      ['api', 'site', null],
     );
     // A pane without an agent counts too.
     assert.deepEqual(
@@ -589,11 +594,11 @@ describe('arrange: finding an agent', () => {
         paneOf('shell', '/home/me/api'),
         paneOf('t2', '/home/me/api'),
       ]),
-      ['web · pane 1', 'web · pane 3', 'web'],
+      ['pane 1', 'pane 3', null],
     );
-    assert.deepEqual(details([]), ['web · pane 1', 'web · pane 2', 'web']);
+    assert.deepEqual(details([]), ['pane 1', 'pane 2', null]);
     for (const one of agents) one.pinned = true;
-    assert.deepEqual(details([]), ['web · pane 1', 'web · pane 2', 'web']);
+    assert.deepEqual(details([]), ['pane 1', 'pane 2', null]);
   });
 
   test("a folded group still has the agent you're on", () => {
@@ -605,10 +610,14 @@ describe('arrange: finding an agent', () => {
     const { groups, view } = arrange({ agents, now: NOW });
     const [machine] = groups;
     const shown = (node) =>
-      focusedRows(node, view).map((r) => [r.agent.address, r.detail]);
+      focusedRows(node, view).map((r) => [r.agent.address, textOf(r)]);
     // Folding the machine hides the space's header, so the row names it.
-    assert.deepEqual(shown(machine), [['t2', 'web · pane 2']]);
-    assert.deepEqual(shown(machine.children[0]), [['t2', 'pane 2']]);
+    assert.deepEqual(shown(machine), [
+      ['t2', 'web · Fix the login form · pane 2'],
+    ]);
+    assert.deepEqual(shown(machine.children[0]), [
+      ['t2', 'Fix the login form · pane 2'],
+    ]);
     assert.deepEqual(shown(machine.children[1]), []);
   });
 });
@@ -680,10 +689,11 @@ test("a row doesn't repeat its name as its space", () => {
     view: { group: 'status', inner: 'none' },
   });
   assert.deepEqual(
-    groups[0].rows.map((r) => [r.agent.address, r.detail]).toSorted(),
+    groups[0].rows.map((r) => [r.agent.address, textOf(r)]).toSorted(),
     [
-      ['t1', null],
-      ['t2', 'web'],
+      ['t1', 'Plexo'],
+      // A name someone gave it comes first.
+      ['t2', 'Plexo · web'],
     ],
   );
 });
@@ -701,4 +711,89 @@ test('the folded sidebar parts pinned agents and machines', () => {
     );
   assert.deepEqual(parts({}), [['t1'], ['t2', 't3'], ['slav/t1']]);
   assert.equal(parts({ group: 'program' }).length, 2);
+});
+
+const says = (fields) =>
+  arrange({
+    agents: [agent('t1', fields)],
+    now: NOW,
+    view: { inner: 'none' },
+  })
+    .groups.flatMap((g) => g.rows)
+    .every(hasMessage);
+
+describe('next, pinned and put away', () => {
+  test('next: those that need you, then the finished ones, then around', () => {
+    const agents = [
+      agent('t1', { status: 'blocked' }),
+      agent('t2', { since: NOW - HOUR, status: 'done' }),
+      agent('t3', { status: 'blocked' }),
+      agent('t4', { since: NOW - 2 * HOUR, status: 'done' }),
+    ];
+    const visited = new Set();
+    const went = [];
+    let on = null;
+    for (let i = 0; i < 6; i += 1) {
+      on = nextToSee(arrange({ agents, now: NOW }), on, visited);
+      visited.add(on);
+      went.push(on);
+      // Looking at a finished one turns it idle.
+      const at = Number(on.slice(1)) - 1;
+      if (agents[at].status === 'done') agents[at].status = 'idle';
+    }
+    assert.equal(went.slice(0, 2).toSorted().join(' '), 't1 t3');
+    assert.deepEqual(went.slice(2, 4), ['t4', 't2']);
+    assert.equal(went.slice(4).toSorted().join(' '), 't1 t3');
+  });
+
+  test('pinned agents keep their places, whatever their status', () => {
+    const agents = [
+      agent('t1', { pinned: true, status: 'idle' }),
+      agent('t2', { pinned: true, status: 'blocked' }),
+    ];
+    const { order } = arrange({ agents, now: NOW });
+    assert.deepEqual(order, ['t1', 't2']);
+  });
+
+  test('one put away leaves the list until it is looked at or searched', () => {
+    const away = new Set(['tab2']);
+    const agents = [
+      agent('t1'),
+      agent('t2', { pinned: true, tab: 'tab2', tab_index: 2 }),
+    ];
+    const given = { agents, away, now: NOW };
+    const result = arrange(given);
+    assert.deepEqual(result.order, ['t1']);
+    assert.deepEqual(
+      result.away.map((r) => r.agent.address),
+      ['t2'],
+    );
+    assert.equal(result.hidden, 0);
+    assert.equal(result.total, 1);
+    assert.equal(arrange({ ...given, query: 'login' }).order.length, 2);
+    assert.equal(arrange({ ...given, on: 't2' }).away.length, 0);
+    agents[1].status = 'blocked';
+    assert.deepEqual(arrange(given).needing, ['t2']);
+    assert.equal(arrange(given).away.length, 0);
+  });
+
+  test('which rows say what the agent last said', () => {
+    assert.equal(says({ status: 'done' }), true);
+    assert.equal(says({ status: 'idle' }), false);
+    assert.equal(says({ focused: true, status: 'idle' }), true);
+  });
+});
+
+test('needs you first also goes for the spaces in a machine', () => {
+  const agents = [
+    agent('t1', { space: 'a', space_name: 'a' }),
+    agent('t2', { space: 'b', space_name: 'b' }),
+    agent('t3', { space: 'c', space_name: 'c', status: 'blocked' }),
+  ];
+  const spacesOf = (sort) =>
+    arrange({ agents, now: NOW, view: { sort } }).groups[0].children.map(
+      (node) => node.label,
+    );
+  assert.deepEqual(spacesOf('urgency'), ['c', 'a', 'b']);
+  assert.deepEqual(spacesOf('opened'), ['a', 'b', 'c']);
 });

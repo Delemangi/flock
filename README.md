@@ -9,6 +9,17 @@ and keeps many agents on many machines easy to tell apart:
   machine by name. A machine Herdr can't reach says "offline", and stays in
   the list even when none of its agents are known. Group by space, program or
   status instead, with or without a second level.
+- **Each row says what it's about.** The project comes first, then the agent's
+  title. Agents that work, finished, need you or are pinned have a second line:
+  the question they ask, their recap or their last message. When the screen
+  doesn't make that clear, it is the branch, unless that is main or master.
+  Hover a row for all of it.
+- **The ones you need, at hand.** Pinned agents stay on top in the same order,
+  numbered, so a key can go to each (see [Keys](#keys)).
+- **Put away.** The archive button on a row (or its menu, or a key) takes the
+  agent's tab off the list while it keeps running, and goes on to the next one
+  when you were on it. It comes back when it finishes, needs you, or you go to
+  it. "3 put away" at the end of the list shows them.
 - **Quiet agents out of the way.** Agents idle for over an hour (or a day, or
   never; your choice) go under one "4 agents idle for over an hour" row at the end of
   their machine, so spaces where nothing is going on take no room. Going to
@@ -16,9 +27,11 @@ and keeps many agents on many machines easy to tell apart:
   fainter.
 - **What needs you, first.** Rows go by urgency (needs you, done, working,
   idle), then by the latest change; or by last change, name or space order.
-  The heading says how many agents need you; click it, or run "Go to the next
-  agent that needs you" from the palette, to cycle through them, also those a
-  filter hides. The list scrolls to the one you go to.
+  Spaces in a machine go by urgency too. The heading says how many agents need
+  you, or else how many finished; click it, or run "Go to the next agent that
+  needs you or finished" from the palette. It goes to those that need you, then
+  to the finished ones you haven't looked at, the longest waiting first, also
+  those a filter hides. The list scrolls to the one you go to.
 - **Filters.** Chips for each status and each machine hide or show their rows.
   The search box looks through every agent, hidden by a chip or not, and
   matches every word against the row's name, space, tab, title, program,
@@ -32,7 +45,7 @@ and keeps many agents on many machines easy to tell apart:
   shows the agent you're on.
 - **Rows that read the same** in a group say their tab, or in one tab their
   folder or pane.
-- **A menu per row** (right-click): go to it, peek, pin, rename, and with
+- **A menu per row** (right-click): go to it, peek, pin, rename, put away, and with
   several machines, show only its machine or hide it. Right-click a machine
   for the machine filters and to fold or unfold every group.
 - **Helpers** (sub-agents) show under their agent, with tree lines, and fold
@@ -73,33 +86,51 @@ ships.
 The layers button in the pane's heading (or "Group and order agents" in the
 palette) opens the view menu. Every copy of Flock shares these settings:
 
-| Setting              | Choices                                         | Default         |
-| -------------------- | ----------------------------------------------- | --------------- |
-| Group by             | Machine, Space, Program, Status, Nothing        | Machine         |
-| Then by              | Space, Program, Status, Nothing                 | Space           |
-| Order                | Needs you first, Last change, Name, Space order | Needs you first |
-| Collapse idle agents | Never, After an hour, After a day               | After an hour   |
-| Helpers              | under their agent, or hidden                    | shown           |
-| Filter chips         | shown or hidden                                 | shown           |
+| Setting               | Choices                                         | Default         |
+| --------------------- | ----------------------------------------------- | --------------- |
+| Group by              | Machine, Space, Program, Status, Nothing        | Machine         |
+| Then by               | Space, Program, Status, Nothing                 | Space           |
+| Order                 | Needs you first, Last change, Name, Space order | Needs you first |
+| Collapse idle agents  | Never, After an hour, After a day               | After an hour   |
+| What agents last said | shown or hidden                                 | shown           |
+| Helpers               | under their agent, or hidden                    | shown           |
+| Filter chips          | shown or hidden                                 | shown           |
 
 A group of one agent goes without its own header; the row names its space
 instead, unless the agent has the same name. Folded groups are remembered per pane.
 
 ## Palette
 
-| Command                             | Does                                             |
-| ----------------------------------- | ------------------------------------------------ |
-| Flock                               | opens the dialog to put Flock in, or take it out |
-| Go to the next agent that needs you | cycles through them in the pane's order          |
-| Filter agents                       | opens the search box (again: puts it away)       |
-| Show or hide idle agents            | toggles the Idle chip                            |
-| Group and order agents              | opens the view menu (again: closes it)           |
+| Command                                         | Does                                                |
+| ----------------------------------------------- | --------------------------------------------------- |
+| Flock                                           | opens the dialog to put Flock in, or take it out    |
+| Go to the next agent that needs you or finished | goes to those that need you, then the finished ones |
+| Pin or unpin this agent                         | keeps the agent you're on at the top, or not        |
+| Put this agent away                             | takes the tab you're on off the list and goes on    |
+| Filter agents                                   | opens the search box (again: puts it away)          |
+| Show or hide idle agents                        | toggles the Idle chip                               |
+| Group and order agents                          | opens the view menu (again: closes it)              |
 
 Herdr unloads Flock while the sidebar is hidden, so these work only while it is
 shown or folded to its rail.
 
-Bind any of them in `keys.json` as `flock:<command>` (`next`, `search`,
-`idle`, `view`), for example `"ctrl-shift-n": "flock:next"`.
+## Keys
+
+Bind any of them in `keys.json` as `flock.<command>` (`next`, `pin`, `away`,
+`search`, `idle`, `view`). `agent.select:1` goes to the first agent in the
+list, so with agents pinned, to the one numbered 1. On Windows and Linux, for
+example:
+
+```json
+"alt-shift-n": "flock.next",
+"alt-shift-a": "flock.away",
+"alt-shift-p": "flock.pin",
+"alt-!": "agent.select:1",
+"alt-@": "agent.select:2"
+```
+
+`alt-!` is Alt+Shift+1 on a US keyboard: Herdr sees the character that Shift
+gives. On macOS, use `cmd-alt-n`, `cmd-alt-1` and so on.
 
 ## How it works
 
@@ -108,8 +139,10 @@ Flock reads Herdr's live `agents()`, `terminals()` (for helpers) and `panes()`
 redraws once a minute only so the "12m" times stay right. An agent's time
 comes from Herdr, or, for older cores on other machines that don't report it,
 from when Flock saw its state change. It sets the order Herdr's next and
-previous agent keys follow to the order it draws. It sends nothing anywhere
-and starts no processes.
+previous agent keys follow to the order it draws. What an agent last said comes
+from the text on its screen, read again every 15 seconds while it works and
+every minute after; it is kept only in memory. Flock sends nothing anywhere and
+starts no processes.
 
 ## Development
 

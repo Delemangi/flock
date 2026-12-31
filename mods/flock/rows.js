@@ -48,21 +48,24 @@ const HELPER_NEWS = {
 };
 
 // A row's tooltip: what it is, its own title when the row has another name,
-// its status and for how long, and what its mark says about a helper.
-export const rowTip = ({ now }, row, mark) => {
+// its status and for how long, what its mark says about a helper, its branch
+// and what it last said.
+export const rowTip = ({ now }, row, { branch = null, mark, said = null }) => {
   const { agent, since } = row;
   const title = agentTitle(agent);
   const status = STATUS_NAMES[agent.status];
-  return [
+  const what = [
     row.name,
     title !== row.name && title,
     agent.space_name,
+    branch,
     machineName(machineOf(agent)),
     since === null ? status : `${status} for ${ago(now - since)}`,
     mark !== agent.status && HELPER_NEWS[mark],
   ]
     .filter(Boolean)
     .join(' · ');
+  return said ? `${what}\n${said}` : what;
 };
 
 const railLine = (t) => div().flex_none().h(1).mx(10).my(4).bg(t.border);
@@ -86,7 +89,7 @@ export const railRows = (ctx, result) => {
       .rounded(6)
       .when(row.here, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
-      .tooltip(rowTip(ctx, row, rowStatus(row)))
+      .tooltip(rowTip(ctx, row, { mark: rowStatus(row) }))
       .on_click(() => goTo(agent.address))
       .child(
         pic ??

@@ -9,9 +9,19 @@
       "words": "agents pane sidebar group machine host space filter"
     },
     {
-      "title": "Go to the next agent that needs you",
+      "title": "Go to the next agent that needs you or finished",
       "command": "flock.next",
-      "words": "flock agents blocked waiting attention needs"
+      "words": "flock agents blocked waiting attention needs done finished unread"
+    },
+    {
+      "title": "Pin or unpin this agent",
+      "command": "flock.pin",
+      "words": "flock agents pin top keep"
+    },
+    {
+      "title": "Put this agent away",
+      "command": "flock.away",
+      "words": "flock agents tab hide archive settle later"
     },
     {
       "title": "Filter agents",

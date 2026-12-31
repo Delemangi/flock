@@ -42,6 +42,7 @@ export const DEFAULT_VIEW = {
   hiddenMachines: [],
   hiddenStatuses: [],
   inner: 'space',
+  messages: true,
   sort: 'urgency',
   tuck: '1h',
 };
@@ -79,6 +80,7 @@ export const normalizeView = (value) => {
     hiddenMachines: strings(view.hiddenMachines),
     hiddenStatuses: strings(view.hiddenStatuses, STATUSES),
     inner,
+    messages: view.messages !== false,
     sort: pick(view.sort, SORT_IDS, DEFAULT_VIEW.sort),
     tuck: pick(view.tuck, TUCK_IDS, DEFAULT_VIEW.tuck),
   };
@@ -128,14 +130,15 @@ export const agentTitle = (agent) => {
 
 // A row's name: the pane's name, a tab someone named, the agent's own
 // title, else its program.
-export const agentName = (agent) => {
+const givenName = (agent) => {
   if (agent.pane_name) return String(agent.pane_name);
   const tab = String(agent.tab_name ?? '');
-  return tab && !AUTO_TAB.test(tab)
-    ? tab
-    : (agentTitle(agent) ??
-        String(agent.program?.name || agent.app || agent.address));
+  return tab && !AUTO_TAB.test(tab) ? tab : null;
 };
+export const agentName = (agent) =>
+  givenName(agent) ??
+  agentTitle(agent) ??
+  String(agent.program?.name || agent.app || agent.address);
 
 const programKey = (agent) =>
   String(agent.program?.key || agent.app || 'agent');
@@ -269,6 +272,11 @@ export const loneHelpers = ({
 };
 
 const emptyCounts = () => ({ blocked: 0, done: 0, idle: 0, working: 0 });
+
+// A row that also says what its agent last said: one going on, finished,
+// pinned, or the one the person is on.
+export const hasMessage = (row) =>
+  Boolean(row.agent.pinned || row.here) || row.agent.status !== 'idle';
 
 // A row's status for its group's counts and the filters: its own, or a
 // helper's when that is more urgent.
@@ -479,6 +487,11 @@ const buildGroups = (rows, view, context) => {
         tucked: [],
       });
     }
+    // Needs you first goes for the inner groups too, by their first rows; those
+    // as urgent keep their order.
+    if (view.sort === 'urgency') {
+      children.sort((x, y) => y.rows[0].rank - x.rows[0].rank);
+    }
     return { ...node, children, tucked: tucked.toSorted(COMPARE.recent) };
   });
 };
@@ -488,25 +501,24 @@ const levels = (view) => new Set([view.group, view.inner]);
 const isSame = (a, b) =>
   String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
-// What a row adds after its name: the space, unless a group or the name itself
-// already says it, and the tab or pane when two rows would read the same.
-const rowDetail = (row, view) => {
+// What a row says, most telling first: its space, unless a group or the name
+// itself already says it, then its name; a name someone gave it goes before the
+// space. `detail`: the tab or pane when two rows would read the same.
+const withText = (row, view) => {
   const shown = levels(view);
-  const parts = [];
-  const space = row.agent.space_name;
-  if (space && !shown.has('space') && !isSame(space, row.name)) {
-    parts.push(String(space));
-  }
-  if (row.tab) parts.push(row.tab);
-  if (row.place) parts.push(row.place);
-  return parts.join(' · ') || null;
+  const space = String(row.agent.space_name ?? '');
+  const saysSpace =
+    space !== '' && !shown.has('space') && !isSame(space, row.name);
+  const words = saysSpace ? [space, row.name] : [row.name];
+  if (givenName(row.agent)) words.reverse();
+  return {
+    ...row,
+    detail: [row.tab, row.place].filter(Boolean).join(' · ') || null,
+    first: words[0],
+    machine: shown.has('machine') ? null : machineOf(row.agent) || null,
+    second: words[1] ?? null,
+  };
 };
-
-const withText = (row, view) => ({
-  ...row,
-  detail: rowDetail(row, view),
-  machine: levels(view).has('machine') ? null : machineOf(row.agent) || null,
-});
 
 // Rows tucked away under an outer group lose their inner group's header, so
 // their text says it instead.
@@ -536,7 +548,7 @@ export const focusedRows = (node, view) =>
         .map((row) => withText(row, { ...view, inner: 'none' }))
     : [...node.rows, ...node.tucked].filter((row) => row.here);
 
-const flatRows = (nodes) =>
+export const flatRows = (nodes) =>
   nodes.flatMap((node) =>
     node.children
       ? [...flatRows(node.children), ...node.tucked]
@@ -635,11 +647,21 @@ const sections = (rows, { now, offline, places, view }) => {
     groups: buildGroups(others, view, { now, offline, places }).map((node) =>
       mapRows(node, view),
     ),
+    // Always in space order, so each keeps its number (agent.select).
     pinned: pinned
-      .toSorted(COMPARE[view.sort])
+      .toSorted(COMPARE.opened)
       .map((row) => withText(row, { group: 'none', inner: 'none' })),
   };
 };
+
+// Whether a row is put away with its tab (`away`: the tabs Herdr settled).
+// Herdr brings a tab back when an agent in it finishes or needs the person; a
+// helper without a pane it doesn't watch, so Flock does.
+const isAway = (row, away) =>
+  away.has(row.agent.tab) &&
+  !row.here &&
+  row.needing.length === 0 &&
+  (Boolean(row.agent.pane) || row.agent.status !== 'done');
 
 // The machines with agents and those Herdr can't reach, this computer first,
 // each with its count.
@@ -664,10 +686,12 @@ const machineList = (agents, offline) => {
 //   picks: what a search's arrow keys go through, in drawn order: the shown
 //   agents and, under them, the helpers with a pane that match too;
 //   needing: every address that needs the person, in the order drawn without
-//   filters; counts / machines: what the filter chips offer; hidden: rows
-//   filtered out.
+//   filters; finished: the finished agents not looked at yet, the longest
+//   waiting first; away: the rows put away with their tab; counts / machines:
+//   what the filter chips offer; hidden: rows filtered out.
 export const arrange = ({
   agents = [],
+  away = new Set(),
   now = Date.now(),
   offline = [],
   on = agents.find((agent) => agent.focused)?.address ?? null,
@@ -686,14 +710,18 @@ export const arrange = ({
     view,
   };
   const all = toRows({ agents, on, sinceOf, terminals, view });
-  const rows = all.filter((row) => !row.nested || row.agent.pinned);
-  const kept = keptRows(all, view, query);
+  const own = all.filter((row) => !row.nested || row.agent.pinned);
+  const rows = own.filter((row) => !isAway(row, away));
+  // A search finds the ones put away too.
+  const kept = keptRows(all, view, query).filter(
+    (row) => query.trim() || !isAway(row, away),
+  );
   const { groups, pinned } = sections(kept, context);
   // In the order everything has without filters, so going to one a filter
   // hides, which then shows, doesn't change what comes next. On copies: drawing
   // marks the rows. Once each: a pinned helper is also under its agent.
   const every = sections(
-    rows.map((row) => ({ ...row })),
+    own.map((row) => ({ ...row })),
     context,
   );
   const needing = new Set(
@@ -712,10 +740,21 @@ export const arrange = ({
       .filter((address) => matching.has(address)),
   ]);
   return {
+    away: own
+      .filter((row) => isAway(row, away))
+      .toSorted(COMPARE.recent)
+      .map((row) => withText(row, { group: 'none', inner: 'none' })),
     counts: countStatuses(rows),
+    finished: rows
+      .filter((row) => row.agent.status === 'done')
+      .toSorted((x, y) => -COMPARE.recent(x, y))
+      .map((row) => row.agent.address),
     groups,
     hidden: rows.filter((row) => !kept.includes(row)).length,
-    machines: machineList(agents, offline),
+    machines: machineList(
+      all.filter((row) => !isAway(row, away)).map((row) => row.agent),
+      offline,
+    ),
     needing: [...needing],
     order: drawn.map((row) => row.agent.address),
     picks: [...new Set(picks)],
@@ -749,13 +788,28 @@ export const markStatus = (row, shown) => {
   return rowStatus({ ...row, rank });
 };
 
-// The next agent that needs the person after `current`, those a filter or
-// a search leaves out too, wrapping; its helpers count, by the helper's own
-// address. Null when none.
-export const nextNeedingYou = ({ needing }, current = null) => {
-  if (needing.length === 0) return null;
+// Where "next" goes from `current`: to an agent that needs the person and
+// that "next" hasn't been to yet (`seen`), then to such finished ones, the
+// longest waiting first, then around those that still need them. A filter or a
+// search leaves none out; helpers count, by their own address. Null when none.
+export const nextToSee = (
+  { finished = [], needing },
+  current = null,
+  seen = new Set(),
+) => {
   const at = needing.indexOf(current);
-  return needing[(at + 1) % needing.length];
+  const others = [
+    ...needing.slice(at + 1),
+    ...needing.slice(0, Math.max(at, 0)),
+  ];
+  const unseen = finished.filter((address) => !seen.has(address));
+  return (
+    others.find((address) => !seen.has(address)) ??
+    unseen.find((address) => address !== current) ??
+    others[0] ??
+    needing[0] ??
+    null
+  );
 };
 
 // How long ago, short: "<1m", "12m", "3h", "2d".

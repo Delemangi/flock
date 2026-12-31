@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+import { createMessages } from '../mods/flock/messages.js';
+import { linesOf, summaryOf } from '../mods/flock/summary.js';
+
+const RULE = '─'.repeat(60);
+const INPUT = [
+  RULE,
+  '❯ ',
+  RULE,
+  '  web │ ⎇ main │ ctx 37%',
+  '  ⏵⏵ bypass permissions on',
+];
+const FOOTER = '     Build · Some Model · 1m 47s · 193.4 tok/s        █';
+const BOX = [
+  '',
+  '  ┃',
+  '  ┃  Build · Some Model',
+  '  ╹▀▀▀▀▀▀▀▀▀▀',
+  '  ~/web:main',
+];
+
+const textOf = (lines, status = 'done') => summaryOf(lines, status)?.text;
+
+const row = (text, wrapped = false) => ({
+  cells: Array.from(text, (one) => ({
+    text: one === ' ' ? '' : one,
+    wide: false,
+  })),
+  wrapped,
+});
+
+const dialog = (question) => [
+  "● I'll push the branch.",
+  '',
+  RULE,
+  ` ${question}`,
+  ' ❯ 1. Yes',
+  '   2. No',
+  '',
+  ' Esc to cancel',
+];
+
+describe('what a finished agent last said', () => {
+  const answer = [
+    '❯ Look into the login',
+    '',
+    '● Bash(git log)',
+    '  ⎿  Did it work? Yes.',
+    '',
+    '● The login form is fixed.',
+    '',
+    '  All 12 tests pass.',
+  ];
+
+  test('its question comes first, without what follows it', () => {
+    const lines = [
+      ...answer,
+      '',
+      '  It is ready. Should I merge #12 and deploy',
+      '  it? The office network needs a key.',
+      '',
+      '✻ Churned for 13s',
+      '',
+      '※ recap: We fixed the login.',
+      ...INPUT,
+    ];
+    assert.deepEqual(summaryOf(lines, 'done'), {
+      isQuestion: true,
+      text: 'Should I merge #12 and deploy it?',
+    });
+  });
+
+  test('then a recap, else how its message starts', () => {
+    const recap = [
+      '✻ Churned for 13s · done 7:40 PM',
+      '',
+      '※ recap: We fixed the login; next is',
+      '  the deploy. (turn off recaps in /config)',
+    ];
+    assert.equal(
+      textOf([...answer, ...recap, ...INPUT]),
+      'We fixed the login; next is the deploy.',
+    );
+    assert.equal(textOf([...answer, ...INPUT]), 'The login form is fixed.');
+    // A recap from before that message is old news.
+    assert.equal(
+      textOf([...recap, ...answer.slice(1), ...INPUT]),
+      'The login form is fixed.',
+    );
+  });
+
+  test("Codex's recap and OpenCode's last paragraph", () => {
+    assert.equal(
+      textOf([
+        '• I would wait a week.',
+        '',
+        '  Worked for 14s • 4:08 PM',
+        '',
+        '  ↳ Recap: The report is sent.',
+        '           Grading is still open.',
+        '',
+        '› Ask Codex to do anything',
+        '',
+        '  ~/web · Some Model · Ready',
+      ]),
+      'The report is sent. Grading is still open.',
+    );
+    assert.equal(
+      textOf(
+        [
+          '  ┃  Update the server',
+          '     Packages are clean now.             █',
+          '                                         █',
+          FOOTER,
+          ...BOX,
+        ],
+        'idle',
+      ),
+      'Packages are clean now.',
+    );
+  });
+
+  test('nothing when the screen has no message to be sure of', () => {
+    assert.equal(
+      textOf([String.raw`PS C:\work> dir`, 'one two three four']),
+      undefined,
+    );
+    assert.equal(textOf(['     Debian', '', FOOTER, ...BOX]), undefined);
+    assert.equal(textOf([]), undefined);
+    assert.equal(textOf(INPUT), undefined);
+  });
+
+  test('a long one is cut', () => {
+    const text = textOf([`● ${'word '.repeat(200)}`, ...INPUT]);
+    assert.equal(text.length, 240);
+    assert.ok(text.endsWith('…'));
+  });
+});
+
+describe('what a working or waiting agent says', () => {
+  test('working: its last message, not its tools', () => {
+    assert.equal(
+      textOf(
+        [
+          '● One test failed; checking why.',
+          '',
+          '● Reading the log',
+          '  ⎿  $ cat log',
+          '',
+          '● Running 2 shell commands · 2m 18s…',
+          '',
+          '✽ Lollygagging… (2m 24s · ↓ 642 tokens)',
+          ...INPUT,
+        ],
+        'working',
+      ),
+      'One test failed; checking why.',
+    );
+  });
+
+  test("waiting: the dialog's question", () => {
+    assert.deepEqual(summaryOf(dialog('Which database is live?'), 'blocked'), {
+      isQuestion: true,
+      text: 'Which database is live?',
+    });
+    // Asked before any command: what it is about to do says more.
+    assert.equal(
+      textOf(dialog('Do you want to proceed?'), 'blocked'),
+      "I'll push the branch.",
+    );
+  });
+});
+
+test('wrapped terminal rows are one line', () => {
+  assert.deepEqual(linesOf([row('one ', true), row('two  '), row('three')]), [
+    'one two',
+    'three',
+  ]);
+});
+
+describe('reading screens', () => {
+  const screens = new Map();
+  const reads = [];
+  const read = (address, from, count) => {
+    const lines = screens.get(address);
+    if (lines === undefined) throw new Error('gone');
+    if (lines === null) return null;
+    if (count > 1) reads.push(address);
+    return {
+      rows: lines.slice(from, from + count).map((line) => row(line)),
+      total: lines.length,
+    };
+  };
+
+  test('one at a time, again when the status changes or later', () => {
+    const list = ['a', 'b', 'c', 'd'].map((address) => {
+      screens.set(address, [`● Agent ${address} is done.`, ...INPUT]);
+      return { address, status: 'done' };
+    });
+    const messages = createMessages(read);
+    messages.want(list, 0);
+    assert.equal(messages.of('a'), null);
+    for (const now of [0, 400, 800, 1_200]) {
+      assert.equal(messages.tick(now), true);
+    }
+    assert.equal(messages.tick(1_600), false);
+    assert.deepEqual(reads, ['a', 'b', 'c', 'd']);
+    assert.equal(messages.of('d').text, 'Agent d is done.');
+    // Looking at a finished agent turns it idle, which is no news.
+    messages.want([{ address: 'a', status: 'idle' }], 2_000);
+    messages.tick(5_000);
+    assert.equal(reads.length, 4);
+    screens.set('a', ['● On it now.', ...INPUT]);
+    messages.want([{ address: 'a', status: 'working' }], 5_000);
+    messages.tick(5_100);
+    assert.equal(messages.of('a').text, 'Agent a is done.');
+    assert.equal(messages.tick(6_000), true);
+    assert.equal(messages.of('a').text, 'On it now.');
+    assert.equal(messages.tick(10_000), false);
+    assert.equal(reads.length, 5);
+    messages.tick(22_000);
+    assert.equal(reads.length, 6);
+  });
+
+  test('looks further back only when the last rows say nothing', () => {
+    const messages = createMessages(read);
+    const long = [
+      '● It is live.',
+      '',
+      ...Array.from({ length: 70 }, (_, i) => `- Detail ${i}`),
+    ];
+    screens.set('long', [...long, ...INPUT]);
+    reads.length = 0;
+    messages.want([{ address: 'long', status: 'done' }], 0);
+    messages.tick(0);
+    assert.equal(messages.of('long').text, 'It is live.');
+    assert.equal(reads.length, 2);
+  });
+
+  test('an agent without a screen, or gone, has none', () => {
+    const messages = createMessages(read);
+    screens.set('x', null);
+    const list = ['x', 'gone'].map((address) => ({ address, status: 'done' }));
+    messages.want(list, 0);
+    assert.equal(messages.tick(0), false);
+    assert.equal(messages.tick(400), false);
+    assert.equal(messages.of('x'), null);
+    assert.equal(messages.of('gone'), null);
+  });
+});
