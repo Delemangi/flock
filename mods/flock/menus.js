@@ -8,15 +8,27 @@ import {
   props,
   run,
   setShared,
+  settings,
   shared,
 } from 'herdr';
 
+import { fitHeight } from './layout.js';
 import { GROUPS, machineName, normalizeView, SORTS, TUCKS } from './model.js';
 import { peekAt } from './rows.js';
 import { icon } from './widgets.js';
 
 export const VIEW_KEY = 'flock.view';
 export const FOLD_KEY = 'flock.fold';
+
+export const zoomOf = () => Number(settings()?.zoom) || 1;
+
+// The window's height, as Flock last drew in it: Herdr only promises it while
+// drawing. Module scope is shared by every copy of the mod.
+const seen = { height: null };
+export const seeWindow = () => {
+  seen.height = globalThis.window?.viewport_size().height ?? null;
+};
+const fitted = (height) => fitHeight(height, seen.height, zoomOf());
 
 export const view = () => normalizeView(shared(VIEW_KEY));
 export const setView = (patch) =>
@@ -82,9 +94,10 @@ const thenChoicesOf = (v) =>
 
 // The view menu's height, from its sections (25 px a title) and rows (24 px,
 // the last 4 being the two Show rows and the two fold rows) plus the panel's
-// padding, so it opens without a scrollbar. It is set when the menu opens: a
-// "Then by" that appears while it is open scrolls instead.
-export const viewMenuHeight = () => {
+// padding, so it opens without a scrollbar when the window is tall enough. It
+// is set when the menu opens: a "Then by" that appears while it is open scrolls
+// instead.
+const viewMenuHeight = () => {
   const v = view();
   const grouped = v.group !== 'none';
   const titles = grouped ? 6 : 5;
@@ -109,7 +122,7 @@ export const openViewMenu = () => {
     return;
   }
   shown.view = openOverlay({
-    height: viewMenuHeight(),
+    height: fitted(viewMenuHeight()),
     kind: 'popup',
     mod: 'flock',
     props: { menu: 'view' },
@@ -260,7 +273,7 @@ const MENU_WIDTH = 220;
 // Opens a row's or a group's menu (`given` is its props).
 export const openMenu = (given) =>
   openOverlay({
-    height: menuHeight(given),
+    height: fitted(menuHeight(given)),
     kind: 'popup',
     mod: 'flock',
     props: given,

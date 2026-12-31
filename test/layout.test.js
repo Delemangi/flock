@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   columnOf,
   copyName,
+  fitHeight,
   hasFlock,
   hasHerdrAgents,
   isShipped,
@@ -106,4 +107,10 @@ test("Herdr's own layouts get a personal copy", () => {
   assert.ok(isShipped('main'));
   assert.ok(!isShipped('main-panels'));
   assert.equal(copyName('main'), 'main-flock');
+});
+
+test('a popup is as tall as its content, or as the window allows', () => {
+  assert.equal(fitHeight(600, 1_400, 1.5), 600);
+  assert.equal(fitHeight(600, 760, 1.5), 490);
+  assert.equal(fitHeight(600, null, 1), 600);
 });

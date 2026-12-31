@@ -16,7 +16,6 @@ import {
   props,
   run,
   setAgentOrder,
-  settings,
   shared,
   spaces,
   terminals,
@@ -33,9 +32,11 @@ import {
   openMenu,
   openViewMenu,
   rowMenu,
+  seeWindow,
   setView,
   view,
   viewMenu,
+  zoomOf,
 } from './menus.js';
 import {
   ago,
@@ -71,8 +72,11 @@ const FORGET_MS = 30 * 86_400_000;
 // An idle agent this long untouched is drawn fainter.
 const STALE_MS = 86_400_000;
 
-// The most a row's space or tab takes, so its name has the rest.
-const DETAIL_PX = 90;
+// The most of a row's text its name takes when a longer detail (its space, tab
+// or folder) follows, which has the rest. A detail of a few letters is always
+// whole, and the name has all it leaves.
+const NAME_SHARE = '75%';
+const SHORT_DETAIL = 6;
 // The sidebar's width when a search unfolds it and Herdr has none saved.
 const SIDEBAR_PX = 268;
 
@@ -175,6 +179,7 @@ export default class Flock extends View {
     const canPin = this.hovered === agent.address && Boolean(agent.pane);
     const picked = Boolean(this.query) && this.picked() === agent.address;
     const pic = programIcon(agent.program, 15, t.foreground);
+    const isShort = String(row.detail ?? '').length <= SHORT_DETAIL;
     return hFlex()
       .id(`a-${agent.address}`)
       .flex_none()
@@ -216,16 +221,16 @@ export default class Flock extends View {
           .child(
             div()
               .min_w(0)
+              .when(!isShort, (name) => name.flex_none().max_w(NAME_SHARE))
               .truncate()
               .text_color(idle ? t.muted : t.foreground)
               .child(row.name),
           )
           .when(Boolean(row.detail), (el) =>
             el.child(
-              // The name gives way first, down to what this leaves it.
               div()
-                .flex_none()
-                .max_w(DETAIL_PX)
+                .when(isShort, (detail) => detail.flex_none())
+                .when(!isShort, (detail) => detail.flex_1().min_w(0))
                 .truncate()
                 .text_size(11.5)
                 .text_color(t.dim)
@@ -547,8 +552,7 @@ export default class Flock extends View {
   }
 
   isNarrow() {
-    const zoom = Number(settings()?.zoom) || 1;
-    return this.width !== null && this.width / zoom < NARROW_PX;
+    return this.width !== null && this.width / zoomOf() < NARROW_PX;
   }
 
   jumpToNeedingYou() {
@@ -662,6 +666,7 @@ export default class Flock extends View {
       this.lastOrder = order;
       setAgentOrder(result.order);
     }
+    seeWindow();
     const narrow = this.isNarrow();
     const ctx = { now, t, view: result.view };
 

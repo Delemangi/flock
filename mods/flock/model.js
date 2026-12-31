@@ -95,11 +95,12 @@ export const machineOf = (agent) => {
 export const machineName = (key) => (key === '' ? LOCAL_NAME : key);
 
 // A title without what agents put before it: a status glyph or spinner and
-// the separator after it ("✦ Working", "⠋ - Thinking"), or Codex's "[ ! ] ".
-const CODEX_MARK = /^\[ [!.] \] /u;
+// the separator after it ("✦ Working", "⠋ - Thinking"), Codex's "[ ! ] ", or
+// OpenCode's "OC | ".
+const PROGRAM_MARK = /^(?:\[ [!.] \]|OC \|) /u;
 const LEADING_MARKS = /^[^\p{Letter}\p{Number}[("'~/.\\]+/u;
 export const cleanTitle = (title = '') =>
-  String(title).replace(CODEX_MARK, '').replace(LEADING_MARKS, '').trim();
+  String(title).replace(PROGRAM_MARK, '').replace(LEADING_MARKS, '').trim();
 
 const AUTO_TAB = /^\d+$/u;
 const PATH = /^(?:[~/]|[A-Za-z]:\\)/u;

@@ -58,9 +58,10 @@ herdr-app check "$HOME/.config/herdr-app/mods/flock"
 Then open the palette, run "Flock" and click **Use Flock for the Agents
 pane**. Flock takes the Agents pane's place, keeping its size; the same
 dialog's **Use Herdr's Agents pane** puts Herdr's back exactly as it was.
-Herdr's own layouts (Herdr, Terminals, Herdr 98) can't be changed, so Flock
-switches to a personal copy named `<layout>-flock` first (made once). If the
-dialog closes while Herdr switches, open it again and click once more.
+Herdr's own Herdr layout can't be changed, so Flock switches to a personal copy
+named `main-flock` first (made once). If the dialog closes while Herdr
+switches, open it again and click once more. Herdr's Terminals and Herdr 98
+layouts have no Agents pane, so Flock can't be used in them.
 
 The script installs into `$HERDR_APP_HOME` (default `~/.config/herdr-app`).
 To update, pull and run it again; it also removes files the mod no longer
