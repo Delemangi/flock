@@ -386,6 +386,10 @@ export default class Flock extends View {
     this.searching = false;
     this.hovered = null;
     this.jump = null;
+    // The finished agent just looked at, until the person goes on, and the
+    // terminal they were on last.
+    this.held = null;
+    this.lastOn = null;
     // The agents "next" has been to since they needed the person or
     // finished.
     this.visited = new Map();
@@ -484,6 +488,7 @@ export default class Flock extends View {
       const entry = this.seen[agent.address];
       if (agent.focused && !entry.looked) {
         entry.looked = true;
+        this.held = agent.address;
         localStorage.setItem('seen', JSON.stringify(this.seen));
       }
       if (entry.looked) agent.status = 'idle';
@@ -593,6 +598,8 @@ export default class Flock extends View {
     const now = Date.now();
     this.track(list, now);
     this.lookAt(lone);
+    if (on !== this.lastOn && on !== this.held) this.held = null;
+    this.lastOn = on;
     const away = new Set(
       known.spaces.flatMap((s) =>
         s.tabs.filter((tab) => tab.settled).map((tab) => tab.id),
@@ -600,8 +607,13 @@ export default class Flock extends View {
     );
     this.branches = new Map(known.panes.map((p) => [p.pane, p.branch]));
     const result = arrange({
+      aboutOf: (a) =>
+        [this.branches.get(a.pane), this.messages.of(a.address)?.text]
+          .filter(Boolean)
+          .join(' '),
       agents: list,
       away,
+      held: this.held,
       now,
       offline: machineStates()
         .filter((m) => m.name && m.layout === 'unavailable')
@@ -963,6 +975,9 @@ export default class Flock extends View {
       const next = stampOf(entry, agent.status, now);
       if (next === entry) continue;
       this.seen[agent.address] = next;
+      if (entry?.done && !next.done && next.s === 'idle') {
+        this.held = agent.address;
+      }
       dirty = true;
     }
     if (!dirty) return;

@@ -794,6 +794,35 @@ describe('looking at a finished agent leaves every row in place', () => {
   });
 });
 
+const byStatus = (status, held) =>
+  arrange({
+    agents: agentsWith(status),
+    held,
+    now: NOW,
+    view: { group: 'status', inner: 'none', tuck: 'off' },
+  }).groups.map((node) => [node.key, ...node.rows.map((r) => r.agent.address)]);
+
+test('grouped by status, a finished agent just looked at stays under Done', () => {
+  assert.deepEqual(byStatus('idle', 't2'), byStatus('done', null));
+  assert.deepEqual(byStatus('idle', null).at(-1), ['idle', 't2']);
+  // Working again, it goes where it belongs.
+  assert.deepEqual(byStatus('working', 't2'), byStatus('working', null));
+});
+
+const foundBy = (query) =>
+  arrange({
+    aboutOf: (a) => (a.address === 't1' ? 'fix/login Deploy it tonight?' : ''),
+    agents: agentsWith('idle'),
+    now: NOW,
+    query,
+  }).order;
+
+test('a search finds an agent by its branch and what it last said', () => {
+  assert.deepEqual(foundBy('deploy'), ['t1']);
+  assert.deepEqual(foundBy('FIX/login tonight'), ['t1']);
+  assert.deepEqual(foundBy('nothing like it'), []);
+});
+
 test('what Flock remembers of an agent', () => {
   const working = stampOf(undefined, 'working', 1);
   assert.equal(stampOf(working, 'working', 2), working);
