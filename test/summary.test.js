@@ -265,6 +265,27 @@ describe('reading screens', () => {
     assert.ok(looksIn('late', 'idle', [20, 60]) > 10);
   });
 
+  test('one that ran while its machine was away is read again', () => {
+    screens.set('vps/t1', ['● First.', ...INPUT]);
+    const messages = createMessages(read);
+    const want = (since, now) =>
+      messages.want([{ address: 'vps/t1', since, status: 'idle' }], now);
+    const HOUR = 3_600_000;
+    want(1, 0);
+    messages.tick(0);
+    messages.tick(HOUR);
+    screens.set('vps/t1', ['● Second.', ...INPUT]);
+    want(1, 2 * HOUR);
+    messages.tick(3 * HOUR);
+    assert.equal(messages.of('vps/t1').text, 'First.');
+    want(2, 4 * HOUR);
+    messages.tick(4 * HOUR + 1_000);
+    assert.equal(messages.of('vps/t1').text, 'Second.');
+    // Gone, nothing it said is kept.
+    messages.want([], 5 * HOUR);
+    assert.equal(messages.of('vps/t1'), null);
+  });
+
   test('one that works without a word is read less often after a while', () => {
     screens.set('mute', ['']);
     assert.ok(looksIn('mute', 'working', [0, 1]) > 10);

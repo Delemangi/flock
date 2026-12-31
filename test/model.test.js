@@ -8,12 +8,15 @@ import {
   cleanTitle,
   focusedRows,
   helperStatus,
+  isAtAgent,
   loneHelpers,
   machineOf,
   markStatus,
   matchesQuery,
   nextToSee,
   normalizeView,
+  pickAt,
+  pickOf,
   railParts,
   shownHelpers,
   stampOf,
@@ -816,6 +819,30 @@ const foundBy = (query) =>
     now: NOW,
     query,
   }).order;
+
+test('the highlighted result stays on its agent as results come and go', () => {
+  const first = pickOf(['t1', 't2'], { address: null, at: 0 });
+  assert.equal(first, 't1');
+  const second = pickAt(['t1', 't2', 't3'], 1);
+  assert.equal(pickOf(['t2', 't3'], second), 't2');
+  assert.equal(pickOf(['t0', 't1', 't2'], second), 't2');
+  // Gone: the one in its place, or the last.
+  assert.equal(pickOf(['t1', 't3'], second), 't3');
+  assert.equal(pickOf(['t1'], second), 't1');
+  assert.equal(pickOf([], second), null);
+  assert.equal(pickOf(['t1'], pickAt([], -1)), 't1');
+});
+
+test('being on a helper is being at its agent', () => {
+  const terminals = [
+    { address: 't1', parent: null, state: 'live' },
+    { address: 'h1', parent: 't1', state: 'live' },
+  ];
+  assert.equal(isAtAgent(terminals, 't1', 't1'), true);
+  assert.equal(isAtAgent(terminals, 't1', 'h1'), true);
+  assert.equal(isAtAgent(terminals, 't1', 't2'), false);
+  assert.equal(isAtAgent(terminals, null, null), false);
+});
 
 test('a search finds an agent by its branch and what it last said', () => {
   assert.deepEqual(foundBy('deploy'), ['t1']);

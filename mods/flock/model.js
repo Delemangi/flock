@@ -847,6 +847,26 @@ export const nextToSee = (
   );
 };
 
+// Whether the person, on terminal `on`, is at an agent: on it or on one of its
+// helpers.
+export const isAtAgent = (terminals, address, on) =>
+  address !== null &&
+  (address === on ||
+    helperTree(terminals, address).some((h) => h.terminal.address === on));
+
+// The highlighted search result: the agent and its place among the results.
+export const pickAt = (picks, at) => ({
+  address: picks[at] ?? null,
+  at: Math.max(0, at),
+});
+
+// Whom the highlight is on: the same agent while it matches, else the one now in
+// its place.
+export const pickOf = (picks, { address, at }) =>
+  picks.includes(address)
+    ? address
+    : (picks[Math.min(at, picks.length - 1)] ?? null);
+
 // How long ago, short: "<1m", "12m", "3h", "2d".
 export const ago = (ms) => {
   const minutes = Math.floor(ms / 60_000);

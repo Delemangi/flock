@@ -73,13 +73,18 @@ export const createMessages = (read) => {
       entry.next = now + waitOf({ age, hasScreen, said, status: due.status });
       return isNew;
     },
-    // The agents whose messages may be shown, each with its status. One whose
-    // status changed is read again soon.
+    // The agents whose messages may be shown, each with its status and since
+    // when. One that changed, perhaps while its machine was away, is read again
+    // soon; one that is gone is forgotten.
     want: (list, now) => {
       wanted = list;
-      for (const { address, status } of list) {
+      const listed = new Set(list.map(({ address }) => address));
+      for (const address of known.keys()) {
+        if (!listed.has(address)) known.delete(address);
+      }
+      for (const { address, since = null, status } of list) {
         const entry = known.get(address);
-        const state = status === 'done' ? 'idle' : status;
+        const state = `${status === 'done' ? 'idle' : status} ${since}`;
         if (!entry)
           known.set(address, { at: now, next: now, said: null, state });
         else if (entry.state !== state) {
