@@ -52,6 +52,7 @@ import {
 import { createMessages } from './messages.js';
 import {
   arrange,
+  countStatuses,
   flatRows,
   focusedRows,
   isAtAgent,
@@ -103,9 +104,16 @@ const loadSet = (key) => {
   return new Set(Array.isArray(list) ? list : []);
 };
 
-const saveSet = (key, set) => {
-  if (set.size === 0) localStorage.removeItem(key);
-  else localStorage.setItem(key, JSON.stringify([...set]));
+// Saves which of `ids` are in `set`. Two Flock panes keep their lists under one
+// key, so the rest stays as the other one left it.
+const saveIn = (key, set, ids) => {
+  const saved = loadSet(key);
+  for (const id of ids) {
+    if (set.has(id)) saved.add(id);
+    else saved.delete(id);
+  }
+  if (saved.size === 0) localStorage.removeItem(key);
+  else localStorage.setItem(key, JSON.stringify([...saved]));
 };
 
 const countBy = (list, keyOf) => {
@@ -170,7 +178,7 @@ export default class Flock extends View {
       if (request.open) this.folded.delete(id);
       else this.folded.add(id);
     }
-    saveSet('folded', this.folded);
+    saveIn('folded', this.folded, ids);
   }
 
   // The agents put away with their tab, last, under one row.
@@ -495,12 +503,14 @@ export default class Flock extends View {
 
   // A finished helper without a pane turns idle once looked at, as Herdr does
   // for agents with one.
-  lookAt(lone) {
+  lookAt(lone, now) {
     const finished = lone.filter((agent) => agent.status === 'done');
     for (const agent of finished) {
       const entry = this.seen[agent.address];
       if (agent.focused && !entry.looked) {
         entry.looked = true;
+        // So it stays in place, as one Herdr turned idle does (stampOf).
+        entry.viewed = now;
         this.held = agent.address;
         localStorage.setItem('seen', JSON.stringify(this.seen));
       }
@@ -531,7 +541,7 @@ export default class Flock extends View {
       .tooltip(open ? 'Collapse them' : 'Show them')
       .on_click((_event, later) => {
         toggle(this.opened, id);
-        saveSet('opened', this.opened);
+        saveIn('opened', this.opened, [id]);
         later.notify();
       })
       .child(icon(open ? 'chevron-down' : 'chevron-right', 11))
@@ -617,7 +627,7 @@ export default class Flock extends View {
     const list = [...known.agents, ...lone];
     const now = Date.now();
     this.track(list, on, now);
-    this.lookAt(lone);
+    this.lookAt(lone, now);
     if (on !== this.lastOn && !isAtAgent(known.terminals, this.held, on)) {
       this.held = null;
     }
@@ -742,7 +752,8 @@ export default class Flock extends View {
     const out = [];
     if (result.pinned.length > 0) {
       const node = {
-        counts: null,
+        // Folded, only the header can say that one needs the person.
+        counts: this.isFolded('pinned') ? countStatuses(result.pinned) : null,
         depth: 0,
         id: 'pinned',
         kind: 'pinned',
@@ -924,12 +935,13 @@ export default class Flock extends View {
   toggleFold(id) {
     if (this.query) return;
     toggle(this.folded, id);
-    saveSet('folded', this.folded);
+    saveIn('folded', this.folded, [id]);
   }
 
   // The heading, the search box and the filter chips.
   top(t, result) {
-    const needing = result.counts.blocked;
+    // Agents, not rows: a pinned helper lifts its agent's row too.
+    const needing = result.needing.length;
     const finished = result.finished.length;
     const color = needing > 0 ? t.blocked : t.done;
     const heading = hFlex()
