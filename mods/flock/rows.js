@@ -8,6 +8,7 @@ import {
   ago,
   machineName,
   machineOf,
+  railParts,
   rowStatus,
   STATUS_NAMES,
 } from './model.js';
@@ -64,20 +65,17 @@ export const rowTip = ({ now }, row, mark) => {
     .join(' · ');
 };
 
-// The folded sidebar: one row per agent, a line between machines.
+const railLine = (t) => div().flex_none().h(1).mx(10).my(4).bg(t.border);
+
+// The folded sidebar: one row per agent, with a line between railParts.
 export const railRows = (ctx, result) => {
   const { t } = ctx;
-  const rows = [
-    ...result.pinned,
-    ...result.groups.flatMap((g) => [
-      ...(g.children ?? [g]).flatMap((c) => c.rows),
-      ...g.tucked,
-    ]),
-  ];
-  return rows.map((row, i) => {
+  const parts = railParts(result);
+  const starts = new Set(parts.slice(1).map((rows) => rows[0]));
+  return parts.flat().flatMap((row, i) => {
     const { agent } = row;
     const pic = programIcon(agent.program, 14, t.foreground);
-    return hFlex()
+    const drawn = hFlex()
       .id(`r-${agent.address}`)
       .flex_none()
       .h(26)
@@ -98,6 +96,7 @@ export const railRows = (ctx, result) => {
             .child(String(i + 1)),
       )
       .child(statusMark(t, rowStatus(row)));
+    return starts.has(row) ? [railLine(t), drawn] : [drawn];
   });
 };
 

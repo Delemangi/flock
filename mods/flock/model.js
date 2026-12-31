@@ -483,13 +483,17 @@ const buildGroups = (rows, view, context) => {
 
 const levels = (view) => new Set([view.group, view.inner]);
 
-// What a row adds after its name: the space, unless a group already says it,
-// and the tab or pane when two rows would read the same.
+const isSame = (a, b) =>
+  String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+// What a row adds after its name: the space, unless a group or the name itself
+// already says it, and the tab or pane when two rows would read the same.
 const rowDetail = (row, view) => {
   const shown = levels(view);
   const parts = [];
-  if (!shown.has('space') && row.agent.space_name) {
-    parts.push(String(row.agent.space_name));
+  const space = row.agent.space_name;
+  if (space && !shown.has('space') && !isSame(space, row.name)) {
+    parts.push(String(space));
   }
   if (row.tab) parts.push(row.tab);
   if (row.place) parts.push(row.place);
@@ -702,6 +706,16 @@ export const arrange = ({
     total: rows.length,
     view,
   };
+};
+
+// The folded sidebar's rows, in parts with a line between them: the pinned ones,
+// then each machine's when they are grouped by machine, else all others.
+export const railParts = ({ groups, pinned, view }) => {
+  const parts = groups.map((group) => flatRows([group]));
+  return [
+    pinned,
+    ...(view.group === 'machine' ? parts : [parts.flat()]),
+  ].filter((rows) => rows.length > 0);
 };
 
 // An agent's helpers as its rows show them: all of them, or folded, the one
