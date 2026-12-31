@@ -1,0 +1,230 @@
+// What an agent last said, from the text on its screen: the question it asks,
+// its recap, or its last message. Null when the screen doesn't make that clear.
+// Free of Herdr imports so the Node tests can load it.
+
+// Enough for the tooltip; a row shows as much as fits.
+const MAX_LENGTH = 240;
+// The input box is at the bottom, with only a few status lines under it, or a
+// menu of commands.
+const BELOW_INPUT = 8;
+const BELOW_MENU = 24;
+// A question or a dialog this many blocks up is still what it waits for.
+const DIALOG_BLOCKS = 12;
+
+// Claude Code's and Codex's input line, OpenCode's input box and its bottom.
+const INPUT = /^\s*[❯›](?:\s|$)/u;
+const BOX = /^\s*[┃╹]/u;
+const RULE = /^\s*[─━▔▁]{8}/u;
+const RECAP = /^[※↳]\s*recap:\s*/iu;
+const RECAP_HINT = '(turn off recaps in /config)';
+// What agents put before a message of their own.
+const MESSAGE = /^[●•⏺]\s+/u;
+const LIST_ITEM = /^(?:[-*]|\d+[.)])\s+/u;
+// A line that starts a block, whatever is above it.
+const STARTS = /^(?:[●•⏺※↳✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
+// The output of a tool, which makes the block above it that tool's.
+const OUTPUT = /^[⎿└]/u;
+const NOISE = [
+  // Tables, boxes, tool calls and headings.
+  /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿→←$✱⚙%~#]/u,
+  // "✻ Churned for 13s", "✽ Lollygagging… (2m)".
+  /^[^\p{Letter}\p{Number}\s]\s+\p{Uppercase_Letter}[\p{Letter}\p{Mark}'-]+(?:…| for \d)/u,
+  /^(?:[●•⏺]\s+)?(?:Cogitated|Thought|Worked) for \d/u,
+  // Only as tools write them: a message can start with the same word.
+  /^[●•⏺]\s+(?:Background command "|Conversation reverted|Explored$|Exploring$|Updated Plan$|Wait(?:ed|ing) for background)/u,
+  /^[●•⏺]\s.*\d (?:files?|patterns?|shell commands?)…?(?: · .*)?$/u,
+  /^[●•⏺]\s+(?:Added|Deleted|Edited)\b.*\(\+\d+ -\d+\)/u,
+  /esc to interrupt/u,
+  /How is Claude doing this session/u,
+  // "● Bash(git status)".
+  /^[●•⏺]\s+\w+\(/u,
+  /^[^●•⏺].*…(?:\s*\([^)]*\))?$/u,
+  // OpenCode's "Build · Model · 1m 47s · 193.4 tok/s".
+  /\btok\/s$/u,
+];
+// A scrollbar or a box's edge beside the text.
+const EDGE = /^[▀▄█▌▐](?:\s+|$)|\s[▀▄█▌▐]$/u;
+const SENTENCE_END =
+  /(?<=[.!?]["')\]]?) (?=[\p{Uppercase_Letter}\p{Number}"'(])/u;
+const ASKS = /[?？]["')\]`*]*$/u;
+const FIRST_ANSWER = /^(?:[❯›]\s*)?1[.)]\s/u;
+const PERMISSION = /Permission required/u;
+const BOX_EDGE = /^[┃△\s]+/u;
+const PICKED_ANSWER = /^\s*[❯›]\s*\d+[.)]\s/u;
+// Asked before any command, so it says nothing by itself.
+const ANY_COMMAND =
+  /^(?:allow (?:command|this)|do you want to (?:allow|continue|make this edit|proceed)|permission required|would you like to (?:make|proceed|run))/iu;
+
+const shorten = (text) => {
+  const flat = text.replaceAll(/\s+/gu, ' ').replaceAll('**', '').trim();
+  return flat.length > MAX_LENGTH
+    ? `${flat.slice(0, MAX_LENGTH - 1).trimEnd()}…`
+    : flat;
+};
+
+// Terminal rows as lines of text; one that wraps goes on in the next.
+export const linesOf = (rows) => {
+  const lines = [];
+  let open = false;
+  for (const { cells, wrapped } of rows) {
+    const text = cells.map((cell) => cell.text || ' ').join('');
+    if (open) lines[lines.length - 1] += text;
+    else lines.push(text);
+    open = wrapped;
+  }
+  return lines.map((line) => line.trimEnd());
+};
+
+// Where the input box and what is under it start, or null without one: a
+// dialog is up instead.
+const inputStart = (lines) => {
+  const last = lines.findLastIndex(Boolean);
+  // Claude Code's is between two rules, however much is typed in it.
+  const closing = lines.findLastIndex((line) => RULE.test(line));
+  const opening = lines
+    .slice(0, Math.max(closing, 0))
+    .findLastIndex((line) => RULE.test(line));
+  if (
+    opening !== -1 &&
+    INPUT.test(lines[opening + 1]) &&
+    last - closing <= BELOW_MENU
+  ) {
+    return opening;
+  }
+  const bottom = lines.findLastIndex((line) => INPUT.test(line));
+  if (
+    bottom !== -1 &&
+    lines.slice(bottom + 1, last + 1).filter(Boolean).length <= BELOW_INPUT &&
+    // A dialog's picked answer ("❯ 1. Yes") isn't an input box.
+    !PICKED_ANSWER.test(lines[bottom])
+  ) {
+    return bottom;
+  }
+  let box = lines.findLastIndex((line) => BOX.test(line));
+  if (box === -1 || last - box > BELOW_INPUT) return null;
+  while (box > 0 && BOX.test(lines[box - 1])) box -= 1;
+  return box;
+};
+
+const kindOf = (text, next) => {
+  if (RECAP.test(text)) return 'recap';
+  if (INPUT.test(text) || BOX.test(text)) return 'person';
+  if (NOISE.some((noise) => noise.test(text))) return 'noise';
+  if (MESSAGE.test(text)) {
+    return next && OUTPUT.test(next) ? 'noise' : 'message';
+  }
+  return LIST_ITEM.test(text) ? 'item' : 'text';
+};
+
+// The lines as blocks: paragraphs, list items, messages and the rest.
+const blocksOf = (lines) => {
+  const blocks = [];
+  let isOpen = false;
+  for (const line of lines) {
+    const text = line.trim().replace(EDGE, '').trim();
+    if (!text || RULE.test(line)) isOpen = false;
+    else if (isOpen && !STARTS.test(text)) blocks.at(-1).push(text);
+    else {
+      blocks.push([text]);
+      // A line in OpenCode's side box is the person's, or a thought.
+      isOpen = !BOX.test(line);
+    }
+  }
+  return blocks.map((parts, i) => ({
+    kind: kindOf(parts.join(' '), blocks[i + 1]?.[0]),
+    text: parts.join(' '),
+  }));
+};
+
+const questionIn = (text) =>
+  text.split(SENTENCE_END).findLast((sentence) => ASKS.test(sentence)) ?? null;
+
+// A few words, or a line that leads into a list, say too little by themselves,
+// unless they ask something. Not every language has spaces.
+const LEAST_LETTERS = 16;
+const isProse = ({ kind, text }) =>
+  kind === 'message' ||
+  (kind === 'text' &&
+    (ASKS.test(text) || (!text.endsWith(':') && text.length >= LEAST_LETTERS)));
+
+const said = (text, { isQuestion = false, isSure = true } = {}) => {
+  const clean = shorten(text.replace(MESSAGE, ''));
+  return clean ? { isQuestion, isSure, text: clean } : null;
+};
+// A paragraph without a mark may only be the end of what it said.
+const saidBy = (block) =>
+  block
+    ? said(block.text.replace(RECAP, '').replace(RECAP_HINT, ''), {
+        isSure: block.kind !== 'text',
+      })
+    : null;
+
+// What came after the person's last message. In Claude Code and Codex, plain
+// text right under that is still theirs.
+const turnOf = (blocks) => {
+  const at = blocks.findLastIndex((block) => block.kind === 'person');
+  const turn = blocks.slice(at + 1);
+  if (at === -1 || !INPUT.test(blocks[at].text)) return turn;
+  const start = turn.findIndex(
+    (block) => block.kind !== 'text' && block.kind !== 'item',
+  );
+  return start === -1 ? [] : turn.slice(start);
+};
+
+const lastOf = (blocks, kind) =>
+  blocks.findLast((block) => block.kind === kind);
+
+// A dialog's question, above its answers; one asked before any command says
+// less than what the agent said it would do.
+const fromDialog = (blocks) => {
+  const answers = blocks.findLastIndex((block) =>
+    FIRST_ANSWER.test(block.text),
+  );
+  const question = (answers === -1 ? blocks : blocks.slice(0, answers))
+    .slice(-DIALOG_BLOCKS)
+    .map((block) => questionIn(block.text))
+    .findLast(Boolean);
+  if (!question) return null;
+  const message = lastOf(turnOf(blocks.slice(0, answers)), 'message');
+  return message && ANY_COMMAND.test(question)
+    ? saidBy(message)
+    : said(question, { isQuestion: true });
+};
+
+// OpenCode's, in its side box: what it wants to do is on the next line.
+const fromPermission = (lines) => {
+  const at = lines.findLastIndex((line) => PERMISSION.test(line));
+  if (at === -1) return null;
+  const what = lines
+    .slice(at + 1)
+    .map((line) => line.replace(BOX_EDGE, '').trim())
+    .find(Boolean);
+  return said(what ? `Permission required: ${what}` : 'Permission required', {
+    isQuestion: true,
+  });
+};
+
+const fromWorking = (turn) =>
+  saidBy(lastOf(turn, 'message') ?? lastOf(turn, 'recap'));
+
+const fromFinished = (turn) => {
+  const prose = turn.filter(isProse);
+  const question = prose.length > 0 ? questionIn(prose.at(-1).text) : null;
+  if (question) return said(question, { isQuestion: true });
+  const message = turn.findLastIndex((block) => block.kind === 'message');
+  const recap = turn.findLastIndex((block) => block.kind === 'recap');
+  // A message starts with what matters; without a mark, only its end is sure.
+  return saidBy(
+    recap > message ? turn[recap] : (turn[message] ?? prose.at(-1)),
+  );
+};
+
+export const summaryOf = (lines, status) => {
+  const start = inputStart(lines);
+  const blocks = blocksOf(start === null ? lines : lines.slice(0, start));
+  if (status === 'working') return fromWorking(turnOf(blocks));
+  const permission = status === 'blocked' ? fromPermission(lines) : null;
+  if (permission) return permission;
+  if (start !== null) return fromFinished(turnOf(blocks));
+  return status === 'blocked' ? fromDialog(blocks) : null;
+};

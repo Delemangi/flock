@@ -24,11 +24,13 @@ import {
   setAgentOrder,
   shared,
   spaces,
+  terminalRows,
   terminals,
   theme,
 } from 'herdr';
 
 import { placement, useFlock, useHerdrAgents } from './actions.js';
+import { agentRow } from './agent-row.js';
 import { withAlpha } from './color.js';
 import { chips, toggleStatus } from './filters.js';
 import { columnOf } from './layout.js';
@@ -38,6 +40,7 @@ import {
   groupMenu,
   openMenu,
   openViewMenu,
+  putAway,
   rowMenu,
   seeWindow,
   setView,
@@ -45,26 +48,18 @@ import {
   viewMenu,
   zoomOf,
 } from './menus.js';
+import { createMessages } from './messages.js';
 import {
-  ago,
   arrange,
+  flatRows,
   focusedRows,
+  hasMessage,
   loneHelpers,
-  machineOf,
-  markStatus,
-  nextNeedingYou,
+  nextToSee,
   shownHelpers,
-  STATUSES,
-  TUCKS,
 } from './model.js';
-import { goTo, helperRow, railRows, rowTip } from './rows.js';
-import {
-  countMarks,
-  icon,
-  iconButton,
-  programIcon,
-  statusMark,
-} from './widgets.js';
+import { goTo, helperRow, railRows } from './rows.js';
+import { countMarks, icon, iconButton } from './widgets.js';
 
 // Narrower than this (a sidebar folded to its rail) only icons and marks fit.
 const NARROW_PX = 150;
@@ -72,16 +67,11 @@ const NARROW_PX = 150;
 const COMMAND_PREFIX = /^flock[.:]/u;
 // Times on the rows say minutes at most, so a redraw a minute is enough.
 const REDRAW_MS = 60_000;
+// How often Flock looks whether an agent's screen is due to be read.
+const READ_MS = 400;
 // When a state change is forgotten once its agent is gone.
 const FORGET_MS = 30 * 86_400_000;
-// An idle agent this long untouched is drawn fainter.
-const STALE_MS = 86_400_000;
 
-// The most of a row's text its name takes when a longer detail (its space, tab
-// or folder) follows, which has the rest. A detail of a few letters is always
-// whole, and the name has all it leaves.
-const NAME_SHARE = '75%';
-const SHORT_DETAIL = 6;
 // How long a row to scroll to may take to be drawn: going to an agent in a
 // folded group draws it once Herdr has moved there.
 const REVEAL_MS = 2_000;
@@ -89,6 +79,9 @@ const REVEAL_MS = 2_000;
 const TOP_ITEMS = 2;
 // The sidebar's width when a search unfolds it and Herdr has none saved.
 const SIDEBAR_PX = 268;
+
+// The id of the row over the agents put away.
+const AWAY = 'away';
 
 const loadJson = (key, fallback) => {
   try {
@@ -109,13 +102,26 @@ const saveSet = (key, set) => {
   else localStorage.setItem(key, JSON.stringify([...set]));
 };
 
+const countBy = (list, keyOf) => {
+  const counts = new Map();
+  for (const item of list) {
+    counts.set(keyOf(item), (counts.get(keyOf(item)) ?? 0) + 1);
+  }
+  return counts;
+};
+
 const toggle = (set, value) => {
   if (set.has(value)) set.delete(value);
   else set.add(value);
 };
 
-const tuckText = (tuck) =>
-  tuck === '1d' ? 'idle for over a day' : 'idle for over an hour';
+// Branches everyone is on, which say nothing about the work.
+const PLAIN_BRANCHES = new Set(['main', 'master']);
+
+const needText = (count) => `${count} need${count === 1 ? 's' : ''} you`;
+
+const tuckText = (count, tuck) =>
+  `${count} ${count === 1 ? 'agent' : 'agents'} idle for over ${tuck === '1d' ? 'a day' : 'an hour'}`;
 
 // A machine group's icon: a monitor for this computer, a server for others.
 const machineIconOf = (node) => {
@@ -124,102 +130,10 @@ const machineIconOf = (node) => {
 };
 
 export default class Flock extends View {
-  agentRow(ctx, row, depth) {
-    const { now, t } = ctx;
-    const { agent } = row;
-    const mark = markStatus(row, this.helpersOf(row));
-    const idle = mark === 'idle' && !row.here;
-    const stale = idle && row.since !== null && now - row.since > STALE_MS;
-    // A helper without a pane can't be pinned.
-    const canPin = this.hovered === agent.address && Boolean(agent.pane);
-    const picked = ctx.picked === agent.address;
-    const pic = programIcon(agent.program, 15, t.foreground);
-    const isShort = String(row.detail ?? '').length <= SHORT_DETAIL;
-    const drawn = hFlex()
-      .id(`a-${agent.address}`)
-      .flex_none()
-      .h(28)
-      .pl(8 + depth * 12)
-      .pr(6)
-      .gap(8)
-      .items_center()
-      .rounded(7)
-      .when(agent.focused, (el) => el.bg(t.selected))
-      .when(picked && !agent.focused, (el) => el.bg(t.hover))
-      .when(stale, (el) => el.opacity(0.65))
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .on_hover((on, later) => {
-        if (on) this.hovered = agent.address;
-        else if (this.hovered === agent.address) this.hovered = null;
-        later.notify();
-      })
-      .tooltip(rowTip(ctx, row, mark))
-      .on_click(() => goTo(agent.address))
-      .on_mouse_down('right', () =>
-        openMenu({
-          address: agent.address,
-          machine: machineOf(agent),
-          machines: this.machineKeys(),
-          menu: 'row',
-          pane: agent.pane,
-          pinned: agent.pinned,
-        }),
-      )
-      .when(Boolean(pic), (el) => el.child(pic))
-      .child(
-        hFlex()
-          .flex_1()
-          .min_w(0)
-          .gap(5)
-          .items_center()
-          .child(
-            div()
-              .min_w(0)
-              .when(!isShort, (name) => name.flex_none().max_w(NAME_SHARE))
-              .truncate()
-              .text_color(idle ? t.muted : t.foreground)
-              .child(row.name),
-          )
-          .when(Boolean(row.detail), (el) =>
-            el.child(
-              div()
-                .when(isShort, (detail) => detail.flex_none())
-                .when(!isShort, (detail) => detail.flex_1().min_w(0))
-                .truncate()
-                .text_size(11.5)
-                .text_color(t.dim)
-                .child(`· ${row.detail}`),
-            ),
-          ),
-      )
-      .when(Boolean(row.machine), (el) =>
-        el.child(
-          div().flex_none().text_size(10).text_color(t.dim).child(row.machine),
-        ),
-      )
-      .when(ctx.view.helpers && row.helpers.length > 0, (el) =>
-        el.child(this.helperFold(t, row)),
-      )
-      .when(canPin, (el) => el.child(this.pinButton(t, agent)))
-      .when(!canPin && row.since !== null, (el) =>
-        el.child(
-          div()
-            .flex_none()
-            .text_size(10.5)
-            .text_color(t.dim)
-            .child(ago(now - row.since)),
-        ),
-      )
-      .child(statusMark(t, mark));
-    ctx.drawn.set(agent.address, drawn);
-    return drawn;
-  }
-
   // An agent's row, then its helpers; folded, only the one you're on.
   agentRows(ctx, row, depth) {
     return [
-      this.agentRow(ctx, row, depth),
+      agentRow(this, ctx, row, depth),
       ...this.helpersOf(row).map((h) => helperRow(ctx, h, depth)),
     ];
   }
@@ -253,6 +167,26 @@ export default class Flock extends View {
     saveSet('folded', this.folded);
   }
 
+  // The agents put away with their tab, last, under one row.
+  awayRows(ctx, rows) {
+    const open = this.opened.has(AWAY);
+    return [
+      this.moreRow(ctx, {
+        depth: 0,
+        id: AWAY,
+        open,
+        text: `${rows.length} put away`,
+      }),
+      ...(open ? rows.flatMap((row) => this.agentRows(ctx, row, 0)) : []),
+    ];
+  }
+
+  // The branch an agent's folder is on, when it says something.
+  branchOf(agent) {
+    const branch = this.branches.get(agent.pane);
+    return branch && !PLAIN_BRANCHES.has(branch) ? branch : null;
+  }
+
   // The view menu going (picked, clicked away or Escape) lets the next
   // "Group and order agents" open it again.
   close() {
@@ -273,12 +207,26 @@ export default class Flock extends View {
 
   command(name) {
     switch (name) {
+      case 'away': {
+        const tab = focused()?.tab;
+        // Only a tab with an agent: a plain terminal wouldn't come back.
+        if (agents().some((a) => a.tab === tab)) this.putAway(tab);
+        break;
+      }
       case 'idle':
         toggleStatus('idle');
         break;
       case 'next':
-        this.jumpToNeedingYou();
+        this.jumpToNext();
         break;
+      case 'pin': {
+        const at = focused()?.terminal;
+        const agent = agents().find((a) => a.address === at);
+        if (agent) {
+          run('terminal.pin', { pinned: !agent.pinned, terminal: at });
+        }
+        break;
+      }
       case 'search':
         // A second "Filter agents" with nothing typed puts the box away.
         if (this.searching && !this.query) this.closeSearch();
@@ -308,7 +256,10 @@ export default class Flock extends View {
     if (node.tucked.length > 0) {
       // A search shows every match, tucked away or not, without the toggle.
       const open = Boolean(this.query) || this.opened.has(node.id);
-      if (!this.query) out.push(this.tuckRow(ctx, { depth, node, open }));
+      if (!this.query) {
+        const text = tuckText(node.tucked.length, ctx.view.tuck);
+        out.push(this.moreRow(ctx, { depth, id: node.id, open, text }));
+      }
       // Collapsed, the agent you're on still shows, under the row, so going
       // to one doesn't move it.
       const rows = open ? node.tucked : node.tucked.filter((row) => row.here);
@@ -343,10 +294,7 @@ export default class Flock extends View {
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click((_event, later) => {
-        // A search keeps every group open; a click then changes nothing.
-        if (this.query) return;
-        toggle(this.folded, node.id);
-        saveSet('folded', this.folded);
+        this.toggleFold(node.id);
         later.notify();
       })
       .on_mouse_down('right', () =>
@@ -380,37 +328,6 @@ export default class Flock extends View {
       .when(Boolean(node.counts) && (!sub || !open), (el) =>
         el.child(countMarks(t, node.counts)),
       );
-  }
-
-  // The helpers' fold: open, a chevron; folded, how many, in the most urgent
-  // helper's color.
-  helperFold(t, row) {
-    const key = `h:${row.agent.address}`;
-    const open = !this.isFolded(key);
-    const top = STATUSES.find((s) => row.helpers.some((h) => h.status === s));
-    return hFlex()
-      .id(`fold-${row.agent.address}`)
-      .flex_none()
-      .h(18)
-      .px(3)
-      .gap(2)
-      .items_center()
-      .rounded(4)
-      .text_size(10.5)
-      .text_color(open ? t.dim : (t[top] ?? t.dim))
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(open ? 'Fold helpers' : 'Show helpers')
-      .on_click((_event, later) => {
-        later.stop_propagation();
-        // As with a group's header.
-        if (this.query) return;
-        toggle(this.folded, key);
-        saveSet('folded', this.folded);
-        later.notify();
-      })
-      .child(icon(open ? 'chevron-down' : 'chevron-right', 11))
-      .when(!open, (el) => el.child(String(row.helpers.length)));
   }
 
   // A search shows folded ones too, as it may be one of them that matches.
@@ -469,6 +386,11 @@ export default class Flock extends View {
     this.searching = false;
     this.hovered = null;
     this.jump = null;
+    // The agents "next" has been to since they needed the person or
+    // finished.
+    this.visited = new Map();
+    this.messages = createMessages(terminalRows);
+    this.branches = new Map();
     this.width = null;
     this.lastOrder = '';
     this.scroll = ScrollHandle.new();
@@ -498,6 +420,12 @@ export default class Flock extends View {
     cx.timer.every(REDRAW_MS, (later) => {
       if (appWindow()?.visible) later.notify();
     });
+    // eslint-disable-next-line unicorn/no-array-method-this-argument -- As above.
+    cx.timer.every(READ_MS, (later) => {
+      if (appWindow()?.visible && this.messages.tick(Date.now())) {
+        later.notify();
+      }
+    });
     // One command at a time. Each starts the wait for the next before it is
     // handled (not awaited, so the waits don't pile up into one chain), so a
     // command that fails doesn't end listening. Stops if Herdr stops
@@ -525,17 +453,27 @@ export default class Flock extends View {
     return this.width !== null && this.width / zoomOf() < NARROW_PX;
   }
 
-  jumpToNeedingYou() {
+  jumpTo(target) {
+    this.see(target);
+    // One without a pane is peeked at, which leaves the focus where it is.
+    const hasPane = agents().some((agent) => agent.address === target);
+    this.jump = hasPane
+      ? null
+      : { from: focused()?.terminal ?? null, to: target };
+    this.reveal(target);
+    goTo(target);
+  }
+
+  jumpToNext() {
     if (!this.result) return;
     const at = focused()?.terminal ?? null;
     // Peeking at a helper without a pane may leave the focus where it was;
     // the next one then comes after that helper.
     const current = this.jump?.from === at ? this.jump.to : at;
-    const target = nextNeedingYou(this.result, current);
-    if (!target) return;
-    this.jump = { from: at, to: target };
-    this.reveal(target);
-    goTo(target);
+    // The one the person is on is seen as well.
+    this.see(current);
+    const target = nextToSee(this.result, current, this.visited);
+    if (target) this.jumpTo(target);
   }
 
   // A finished helper without a pane turns idle once looked at, as Herdr does
@@ -554,6 +492,32 @@ export default class Flock extends View {
 
   machineKeys() {
     return (this.result?.machines ?? []).map((m) => m.key);
+  }
+
+  // A row that opens and closes the agents out of the way under it.
+  moreRow(ctx, { depth, id, open, text }) {
+    const { t } = ctx;
+    return hFlex()
+      .id(`tuck-${id}`)
+      .flex_none()
+      .h(24)
+      .pl(8 + depth * 12)
+      .pr(8)
+      .gap(6)
+      .items_center()
+      .rounded(6)
+      .text_size(11.5)
+      .text_color(t.dim)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(open ? 'Collapse them' : 'Show them')
+      .on_click((_event, later) => {
+        toggle(this.opened, id);
+        saveSet('opened', this.opened);
+        later.notify();
+      })
+      .child(icon(open ? 'chevron-down' : 'chevron-right', 11))
+      .child(text);
   }
 
   openSearch() {
@@ -578,23 +542,35 @@ export default class Flock extends View {
     return picks[Math.min(this.pick, picks.length - 1)] ?? null;
   }
 
-  pinButton(t, agent) {
-    return div()
-      .id(`pin-${agent.address}`)
-      .flex_none()
-      .p(2)
-      .rounded(4)
-      .text_color(t.dim)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(agent.pinned ? 'Unpin' : 'Pin to the top')
-      .on_click((_event, later) => {
-        later.stop_propagation();
-        run('terminal.pin', { pinned: !agent.pinned, terminal: agent.address });
-        this.hovered = null;
-        later.notify();
-      })
-      .child(icon(agent.pinned ? 'pin-off' : 'pin', 12));
+  // Who still needs the person or a look, of those "next" has been to.
+  prune(result) {
+    this.visited = new Map(
+      [...this.visited].filter(([address, list]) =>
+        result[list].includes(address),
+      ),
+    );
+  }
+
+  // Puts a tab away. The one on screen stays there until the person goes on, so
+  // that goes to who is next, else to the first agent of another tab: showing
+  // one of this tab would bring it back.
+  putAway(tab) {
+    putAway(tab);
+    if (tab !== focused()?.tab) return;
+    const inTab = new Set(
+      agents()
+        .filter((agent) => agent.tab === tab)
+        .map((agent) => agent.address),
+    );
+    const others = (list) => list.filter((address) => !inTab.has(address));
+    const { finished, needing, order } = this.result;
+    const target =
+      nextToSee(
+        { finished: others(finished), needing: others(needing) },
+        null,
+        this.visited,
+      ) ?? others(order)[0];
+    if (target) this.jumpTo(target);
   }
 
   render() {
@@ -617,8 +593,15 @@ export default class Flock extends View {
     const now = Date.now();
     this.track(list, now);
     this.lookAt(lone);
+    const away = new Set(
+      known.spaces.flatMap((s) =>
+        s.tabs.filter((tab) => tab.settled).map((tab) => tab.id),
+      ),
+    );
+    this.branches = new Map(known.panes.map((p) => [p.pane, p.branch]));
     const result = arrange({
       agents: list,
+      away,
       now,
       offline: machineStates()
         .filter((m) => m.name && m.layout === 'unavailable')
@@ -631,6 +614,8 @@ export default class Flock extends View {
       view: view(),
     });
     this.result = result;
+    this.prune(result);
+    this.wantMessages(result, now);
     this.applyFoldRequest(result);
     const order = result.order.join('\n');
     if (order !== this.lastOrder) {
@@ -640,10 +625,17 @@ export default class Flock extends View {
     seeWindow();
     const narrow = this.isNarrow();
     const ctx = {
+      away,
       // Each agent's and helper's row, by address (scrollTo).
       drawn: new Map(),
+      firsts: countBy(
+        [...result.pinned, ...flatRows(result.groups)],
+        (row) => row.first,
+      ),
       now,
+      numbers: result.pinned.map((row) => row.agent.address),
       picked: this.query ? this.picked() : null,
+      query: this.query,
       t,
       view: result.view,
     };
@@ -691,7 +683,7 @@ export default class Flock extends View {
   rows(ctx, result) {
     const { t } = ctx;
     const isEmpty = result.groups.every((g) => g.kind !== 'machine');
-    if (isEmpty && result.total === 0) {
+    if (isEmpty && result.total + result.away.length === 0) {
       return [
         div()
           .px(8)
@@ -719,6 +711,9 @@ export default class Flock extends View {
       out.push(...rows.flatMap((row) => this.agentRows(ctx, row, 0)));
     }
     for (const node of result.groups) out.push(...this.group(ctx, node));
+    if (result.away.length > 0 && !this.query) {
+      out.push(...this.awayRows(ctx, result.away));
+    }
     if (out.length === 0) {
       out.push(
         div().px(8).text_size(12).text_color(t.dim).child('No agents match.'),
@@ -806,6 +801,14 @@ export default class Flock extends View {
     later.notify();
   }
 
+  // Remembers that "next" has been to an agent, and why.
+  see(address) {
+    const list = ['needing', 'finished'].find((name) =>
+      this.result[name].includes(address),
+    );
+    if (list) this.visited.set(address, list);
+  }
+
   // The dialog the palette's "Flock" opens: put Flock in place of the
   // layout's Agents pane, or put Herdr's back.
   setup(t) {
@@ -873,9 +876,18 @@ export default class Flock extends View {
       );
   }
 
+  // A search keeps every group open; a click then changes nothing.
+  toggleFold(id) {
+    if (this.query) return;
+    toggle(this.folded, id);
+    saveSet('folded', this.folded);
+  }
+
   // The heading, the search box and the filter chips.
   top(t, result) {
     const needing = result.counts.blocked;
+    const finished = result.finished.length;
+    const color = needing > 0 ? t.blocked : t.done;
     const heading = hFlex()
       .flex_none()
       .h(34)
@@ -886,7 +898,7 @@ export default class Flock extends View {
         div().text_size(11.5).font_medium().text_color(t.dim).child('Agents'),
       )
       .child(div().text_size(11).text_color(t.dim).child(String(result.total)))
-      .when(needing > 0, (el) =>
+      .when(needing + finished > 0, (el) =>
         el.child(
           div()
             .id('flock-needing')
@@ -895,17 +907,17 @@ export default class Flock extends View {
             .flex()
             .items_center()
             .rounded(5)
-            .bg(withAlpha(t.blocked, 0.15))
+            .bg(withAlpha(color, 0.15))
             .text_size(10.5)
             .font_semibold()
-            .text_color(t.blocked)
+            .text_color(color)
             .cursor_pointer()
-            .tooltip('Go to the next agent that needs you')
+            .tooltip('Go to the next agent that needs you or finished')
             .on_click((_event, later) => {
-              this.jumpToNeedingYou();
+              this.jumpToNext();
               later.notify();
             })
-            .child(`${needing} need${needing === 1 ? 's' : ''} you`),
+            .child(needing > 0 ? needText(needing) : `${finished} done`),
         ),
       )
       .child(div().flex_1())
@@ -958,30 +970,17 @@ export default class Flock extends View {
     localStorage.setItem('seen', JSON.stringify(this.seen));
   }
 
-  tuckRow(ctx, { depth, node, open }) {
-    const { t } = ctx;
-    const tuck = TUCKS.find((x) => x.id === this.result.view.tuck)?.id;
-    const n = node.tucked.length;
-    return hFlex()
-      .id(`tuck-${node.id}`)
-      .flex_none()
-      .h(24)
-      .pl(8 + depth * 12)
-      .pr(8)
-      .gap(6)
-      .items_center()
-      .rounded(6)
-      .text_size(11.5)
-      .text_color(t.dim)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(open ? 'Collapse them' : 'Show them')
-      .on_click((_event, later) => {
-        toggle(this.opened, node.id);
-        saveSet('opened', this.opened);
-        later.notify();
-      })
-      .child(icon(open ? 'chevron-down' : 'chevron-right', 11))
-      .child(`${n} ${n === 1 ? 'agent' : 'agents'} ${tuckText(tuck)}`);
+  // The screens to read: of the agents whose rows say what they last said.
+  wantMessages(result, now) {
+    const rows = result.view.messages
+      ? [...result.pinned, ...flatRows(result.groups)].filter(hasMessage)
+      : [];
+    this.messages.want(
+      rows.map(({ agent }) => ({
+        address: agent.address,
+        status: agent.status,
+      })),
+      now,
+    );
   }
 }

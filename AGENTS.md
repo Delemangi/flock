@@ -13,6 +13,10 @@ Agents pane. Read `README.md` for its behavior.
   `sheet-side` with `part: "agents"`) and back. Pure.
 - `actions.js`: runs those changes on the shown layout, cloning Herdr's own
   layouts first.
+- `summary.js`: what an agent last said, from the lines on its screen. Pure.
+- `messages.js`: which screens to read when, and what they said. Pure: it gets
+  Herdr's `terminalRows` from `main.js`.
+- `agent-row.js`: an agent's row.
 - `main.js`: the view. The same mod draws its popups (`props.menu`: `view`,
   `row`, `group`) and, opened as a dialog from the palette, its setup dialog.
 - `filters.js`: the filter chips above the list.
@@ -32,12 +36,14 @@ Agents pane. Read `README.md` for its behavior.
 
 ## Rules
 
-- Keep `model.js`, `layout.js` and `color.js` free of Herdr imports so the
+- Keep `model.js`, `layout.js`, `color.js`, `summary.js` and `messages.js` free of Herdr imports so the
   Node tests can load them.
 - Never append opacity digits to a theme color: a theme can give one that
   already has an opacity. Use `withAlpha`.
 - Flock only reads what Herdr gives every mod and runs Herdr's own commands;
   it starts no processes and reads no files.
+- Never store or log what an agent said. Reading a wide screen takes a few
+  milliseconds, so read one at a time.
 - The agent you're on and pinned agents are never hidden by a filter, and the
   agent you're on shows under its group's header when that is folded. The
   agent you're on stays among the collapsed idle agents, shown under their

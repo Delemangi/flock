@@ -4,6 +4,7 @@ import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div } from 'gpui-kit';
 import {
   closeOverlay,
+  focused,
   openOverlay,
   props,
   run,
@@ -36,6 +37,11 @@ export const setView = (patch) =>
 
 // Every copy folds or unfolds all its groups once it sees a newer request.
 export const foldAll = (open) => setShared(FOLD_KEY, { at: Date.now(), open });
+
+// Puts a tab away, or brings it back. Herdr brings it back by itself when it is
+// shown, or when an agent in it finishes or needs the person.
+export const putAway = (tab, away = true) =>
+  run(away ? 'tab.settle' : 'tab.unsettle', { id: tab });
 
 const close = () => closeOverlay(props().overlay);
 
@@ -93,7 +99,7 @@ const thenChoicesOf = (v) =>
   );
 
 // The view menu's height, from its sections (25 px a title) and rows (24 px,
-// the last 4 being the two Show rows and the two fold rows) plus the panel's
+// the last 5 being the three Show rows and the two fold rows) plus the panel's
 // padding, so it opens without a scrollbar when the window is tall enough. It
 // is set when the menu opens: a "Then by" that appears while it is open scrolls
 // instead.
@@ -106,7 +112,7 @@ const viewMenuHeight = () => {
     (grouped ? thenChoicesOf(v).length : 0) +
     SORTS.length +
     TUCKS.length +
-    4;
+    5;
   return titles * 25 + rows * 24 + 16;
 };
 
@@ -177,6 +183,14 @@ export const viewMenu = (t) => {
       }),
     )
     .child(title(t, 'Show'))
+    .child(
+      item(t, {
+        id: 'show-messages',
+        label: 'What agents last said',
+        on: v.messages,
+        onClick: () => setView({ messages: !v.messages }),
+      }),
+    )
     .child(
       item(t, {
         id: 'show-helpers',
@@ -260,7 +274,7 @@ const machineItems = (t, { machine, machines = [] }) => {
 // pane can only be peeked at.
 const baseRows = (menu, pane) => {
   if (menu !== 'row') return 2;
-  return pane ? 4 : 1;
+  return pane ? 5 : 1;
 };
 
 // A row's or a group's menu's height: its rows (24 px) and the panel's padding,
@@ -330,6 +344,19 @@ export const rowMenu = (t) => {
             id: 'rename',
             label: 'Rename…',
             onClick: act('pane.rename', { pane: p.pane }),
+          }),
+        )
+        .child(
+          item(t, {
+            iconName: 'archive',
+            id: 'away',
+            label: p.away ? 'Bring back' : 'Put away',
+            onClick: () => {
+              close();
+              // From the tab on screen, Flock also goes on to the next agent.
+              if (!p.away && p.tab === focused()?.tab) run('flock.away');
+              else putAway(p.tab, !p.away);
+            },
           }),
         ),
     )
