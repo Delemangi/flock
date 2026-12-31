@@ -2,20 +2,13 @@
 // or status), with filters, search, tucked-away idle agents and a menu per
 // row. The same mod draws its popups (`props.menu`) and its setup dialog
 // (opened from the palette).
-import {
-  h_flex as hFlex,
-  Input,
-  InputState,
-  ScrollHandle,
-  v_flex as vFlex,
-} from 'gpui-base';
+import { h_flex as hFlex, ScrollHandle, v_flex as vFlex } from 'gpui-base';
 import { div, View } from 'gpui-kit';
 import {
   agents,
   window as appWindow,
   checking,
   focused,
-  layout,
   machines as machineStates,
   nextCommand,
   panes,
@@ -29,11 +22,9 @@ import {
   theme,
 } from 'herdr';
 
-import { placement, useFlock, useHerdrAgents } from './actions.js';
 import { agentRow } from './agent-row.js';
 import { withAlpha } from './color.js';
 import { chips, toggleStatus } from './filters.js';
-import { columnOf } from './layout.js';
 import { limitNote } from './limit.js';
 import {
   FOLD_KEY,
@@ -58,12 +49,12 @@ import {
   isAtAgent,
   loneHelpers,
   nextToSee,
-  pickAt,
-  pickOf,
   shownHelpers,
   stampOf,
 } from './model.js';
 import { goTo, helperRow, railRows } from './rows.js';
+import { Search } from './search.js';
+import { setupDialog } from './setup.js';
 import { countMarks, icon, iconButton } from './widgets.js';
 
 // Narrower than this (a sidebar folded to its rail) only icons and marks fit.
@@ -76,16 +67,12 @@ const REDRAW_MS = 60_000;
 const READ_MS = 400;
 // When a state change is forgotten once its agent is gone.
 const FORGET_MS = 30 * 86_400_000;
-// The first search result.
-const FIRST_PICK = { address: null, at: 0 };
 
 // How long a row to scroll to may take to be drawn: going to an agent in a
 // folded group draws it once Herdr has moved there.
 const REVEAL_MS = 2_000;
 // The headers that can be over the first agent: its group's and its space's.
 const TOP_ITEMS = 2;
-// The sidebar's width when a search unfolds it and Herdr has none saved.
-const SIDEBAR_PX = 268;
 
 // The id of the row over the agents put away.
 const AWAY = 'away';
@@ -216,18 +203,6 @@ export default class Flock extends View {
     if (this.menu === 'view') forgetViewMenu(this.overlay);
   }
 
-  closeSearch() {
-    this.input.set_value('');
-    this.query = '';
-    this.pick = FIRST_PICK;
-    this.searching = false;
-    this.input.blur();
-    this.focusSoon = false;
-    // Folded again if the search unfolded it.
-    if (this.rail) run('layout.resize', this.rail);
-    this.rail = null;
-  }
-
   command(name) {
     switch (name) {
       case 'away': {
@@ -252,8 +227,8 @@ export default class Flock extends View {
       }
       case 'search':
         // A second "Filter agents" with nothing typed puts the box away.
-        if (this.searching && !this.query) this.closeSearch();
-        else this.openSearch();
+        if (this.search.isOpen && !this.search.query) this.search.close();
+        else this.search.open();
         break;
       case 'view':
         openViewMenu();
@@ -278,8 +253,8 @@ export default class Flock extends View {
     }
     if (node.tucked.length > 0) {
       // A search shows every match, tucked away or not, without the toggle.
-      const open = Boolean(this.query) || this.opened.has(node.id);
-      if (!this.query) {
+      const open = Boolean(this.search.query) || this.opened.has(node.id);
+      if (!this.search.query) {
         const text = tuckText(node.tucked.length, ctx.view.tuck);
         out.push(this.moreRow(ctx, { depth, id: node.id, open, text }));
       }
@@ -373,15 +348,15 @@ export default class Flock extends View {
       .text_color(t.dim)
       .cursor_pointer()
       .hover((s) => s.text_color(t.foreground))
-      .tooltip(this.query ? 'Clear the search' : 'Clear the filters')
+      .tooltip(this.search.query ? 'Clear the search' : 'Clear the filters')
       .on_click((_event, later) => {
         // A search ignores the filters, so they aren't what hides these.
-        if (this.query) this.closeSearch();
+        if (this.search.query) this.search.close();
         else setView({ hiddenMachines: [], hiddenStatuses: [] });
         later.notify();
       })
       .child(
-        this.query
+        this.search.query
           ? `${result.hidden} not matching · Clear search`
           : `${result.hidden} hidden · Show all`,
       );
@@ -402,11 +377,6 @@ export default class Flock extends View {
     // doesn't say (older cores on other machines).
     this.seen = loadJson('seen', {});
     this.foldAt = Date.now();
-    this.query = '';
-    this.pick = FIRST_PICK;
-    this.rail = null;
-    this.focusSoon = false;
-    this.searching = false;
     this.hovered = null;
     this.jump = null;
     // The finished agent just looked at, until the person goes on, and the
@@ -423,23 +393,12 @@ export default class Flock extends View {
     this.scroll = ScrollHandle.new();
     // The agent or helper to scroll to once it is drawn (reveal).
     this.wanted = null;
-    this.revealPicked = false;
-    this.input = InputState.new({ placeholder: 'Filter agents' });
-    this.input.on('change', (_event, later) => {
-      this.query = this.input.value().trim();
-      this.pick = FIRST_PICK;
-      this.revealPicked = Boolean(this.query);
-      later.notify();
-    });
-    this.input.on('submit', (_event, later) => {
-      // Nothing typed, nothing highlighted.
-      if (!this.query) return;
-      const picked = this.picked();
-      if (!picked) return;
-      this.closeSearch();
-      this.reveal(picked);
-      goTo(picked);
-      later.notify();
+    this.search = new Search({
+      go: (address) => {
+        this.reveal(address);
+        goTo(address);
+      },
+      isNarrow: () => this.isNarrow(),
     });
     if (checking()) return;
     // Redraws now and then so the "12m" times stay right while shown.
@@ -473,7 +432,7 @@ export default class Flock extends View {
 
   // A search shows every match, in folded groups too.
   isFolded(id) {
-    return !this.query && this.folded.has(id);
+    return !this.search.query && this.folded.has(id);
   }
 
   isNarrow() {
@@ -557,35 +516,6 @@ export default class Flock extends View {
       .child(text);
   }
 
-  // Moves the highlight, which then stays on that agent while results come and
-  // go.
-  movePick(step) {
-    const picks = this.result?.picks ?? [];
-    const at = picks.indexOf(this.picked()) + step;
-    this.pick = pickAt(picks, Math.max(0, Math.min(at, picks.length - 1)));
-  }
-
-  openSearch() {
-    // A folded sidebar has no room for the box, so it unfolds meanwhile.
-    if (this.isNarrow()) {
-      const column = columnOf(layout());
-      if (!column) return;
-      this.rail = column;
-      const px = shared('sidebar.width') ?? SIDEBAR_PX;
-      run('layout.resize', { id: column.id, px });
-      this.focusSoon = true;
-      this.searching = true;
-      return;
-    }
-    this.searching = true;
-    this.input.focus();
-  }
-
-  // The highlighted search result: the arrow keys move it, Enter goes to it.
-  picked() {
-    return pickOf(this.result?.picks ?? [], this.pick);
-  }
-
   // Who still needs the person or a look, of those "next" has been to.
   prune(result) {
     this.visited = new Map(
@@ -622,7 +552,7 @@ export default class Flock extends View {
     if (this.menu === 'view') return viewMenu(t);
     if (this.menu === 'row') return rowMenu(t);
     if (this.menu === 'group') return groupMenu(t);
-    if (this.overlay) return this.setup(t);
+    if (this.overlay) return setupDialog(this, t);
 
     const on = focused()?.terminal ?? null;
     const known = {
@@ -665,16 +595,14 @@ export default class Flock extends View {
         .map((m) => m.name),
       on,
       panes: known.panes,
-      query: this.query,
+      query: this.search.query,
       sinceOf: (a) => a.since ?? this.seen[a.address]?.at ?? null,
       terminals: known.terminals,
       view: view(),
       viewedOf: (a) => this.seen[a.address]?.viewed ?? null,
     });
     this.result = result;
-    if (this.query) {
-      this.pick = pickAt(result.picks, result.picks.indexOf(this.picked()));
-    }
+    this.search.show(result.picks);
     this.prune(result);
     this.messages.want(
       list.map(({ address, since, status }) => ({ address, since, status })),
@@ -698,8 +626,8 @@ export default class Flock extends View {
       ),
       now,
       numbers: result.pinned.map((row) => row.agent.address),
-      picked: this.query ? this.picked() : null,
-      query: this.query,
+      picked: this.search.query ? this.search.picked() : null,
+      query: this.search.query,
       t,
       view: result.view,
     };
@@ -714,11 +642,7 @@ export default class Flock extends View {
       .text_size(13)
       .on_size_change((size, later) => {
         this.width = size.width;
-        // The search box can take the keyboard once there is room for it.
-        if (this.focusSoon && !this.isNarrow()) {
-          this.focusSoon = false;
-          this.input.focus();
-        }
+        this.search.resized();
         later.notify();
       })
       .when(!narrow, (el) => el.children(this.top(t, result)))
@@ -776,7 +700,7 @@ export default class Flock extends View {
       out.push(...rows.flatMap((row) => this.agentRows(ctx, row, 0)));
     }
     for (const node of result.groups) out.push(...this.group(ctx, node));
-    if (result.away.length > 0 && !this.query) {
+    if (result.away.length > 0 && !this.search.query) {
       out.push(...this.awayRows(ctx, result.away));
     }
     if (out.length === 0) {
@@ -793,76 +717,12 @@ export default class Flock extends View {
     if (this.wanted && ctx.now > this.wanted.until) this.wanted = null;
     const isNew = this.wanted && this.wanted.shownNarrow !== narrow;
     const asked = isNew ? this.wanted.address : null;
-    const address = this.revealPicked ? ctx.picked : asked;
-    this.revealPicked = false;
+    const address = this.search.takeMoved() ?? asked;
     const at = drawn.indexOf(ctx.drawn.get(address));
     if (at === -1) return;
     // One right under the first headers takes them along.
     this.scroll.scroll_to_item(at <= TOP_ITEMS ? 0 : at);
     if (address === asked) this.wanted.shownNarrow = narrow;
-  }
-
-  searchBox(t) {
-    return hFlex()
-      .id('flock-search')
-      .flex_none()
-      .on_key_down((event, later) => this.searchKey(event, later))
-      .mx(10)
-      .mb(4)
-      .h(28)
-      .px(8)
-      .gap(6)
-      .items_center()
-      .rounded(7)
-      .border(1)
-      .border_color(t.input)
-      .bg(t.background)
-      .child(icon('search', 13).text_color(t.dim))
-      .child(
-        Input.new(this.input)
-          .flex_1()
-          .h_full()
-          .text_size(12)
-          .text_color(t.foreground),
-      )
-      .child(
-        div()
-          .id('flock-clear')
-          .p(2)
-          .rounded(4)
-          .text_color(t.dim)
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .tooltip('Clear')
-          .on_click((_event, later) => {
-            this.closeSearch();
-            later.notify();
-          })
-          .child(icon('x', 12)),
-      );
-  }
-
-  // Up and Down move the highlight (shown only with something typed, when
-  // every match is drawn), Escape puts the search box away.
-  searchKey(event, later) {
-    const keystroke =
-      this.query || event.keystroke === 'escape' ? event.keystroke : null;
-    switch (keystroke) {
-      case 'down':
-        this.movePick(1);
-        break;
-      case 'escape':
-        this.closeSearch();
-        break;
-      case 'up':
-        this.movePick(-1);
-        break;
-      default:
-        return;
-    }
-    this.revealPicked = Boolean(this.query);
-    later.stop_propagation();
-    later.notify();
   }
 
   // Remembers that "next" has been to an agent, and why.
@@ -873,76 +733,9 @@ export default class Flock extends View {
     if (list) this.visited.set(address, list);
   }
 
-  // The dialog the palette's "Flock" opens: put Flock in place of the
-  // layout's Agents pane, or put Herdr's back.
-  setup(t) {
-    const where = placement();
-    const busy = this.busy === true;
-    const text = {
-      in: "Flock shows this layout's agents. Herdr's own Agents pane can come back at any time.",
-      none: 'This layout has no Agents pane for Flock to take over.',
-      out: "Flock can take the place of this layout's Agents pane: agents grouped by machine and space, with filters, search and collapsed idle agents. On Herdr's own layouts it makes a personal copy first.",
-    }[where];
-    const act = (later) => {
-      this.busy = true;
-      this.note = null;
-      later.notify();
-      later.spawn(async (task) => {
-        const why =
-          where === 'in' ? await useHerdrAgents(task) : await useFlock(task);
-        this.busy = false;
-        this.note =
-          why ??
-          (where === 'in'
-            ? "Herdr's Agents pane is back."
-            : 'Flock is in place.');
-        task.notify();
-      });
-    };
-    return vFlex()
-      .id('flock-setup')
-      .size_full()
-      .p(18)
-      .gap(12)
-      .bg(t.popover)
-      .text_size(12.5)
-      .text_color(t.foreground)
-      .child(div().text_size(15).font_semibold().child('Flock'))
-      .child(div().text_color(t.muted).child(text))
-      .when(where !== 'none', (el) =>
-        el.child(
-          div()
-            .id('flock-act')
-            .flex_none()
-            .self_start()
-            .px(12)
-            .h(30)
-            .flex()
-            .items_center()
-            .rounded(7)
-            .bg(t.solid)
-            .text_color(t.solid_foreground)
-            .font_medium()
-            .when(busy, (b) => b.opacity(0.6))
-            .cursor_pointer()
-            .on_click((_event, later) => {
-              if (!busy) act(later);
-            })
-            .child(
-              where === 'in'
-                ? "Use Herdr's Agents pane"
-                : 'Use Flock for the Agents pane',
-            ),
-        ),
-      )
-      .when(Boolean(this.note), (el) =>
-        el.child(div().text_color(t.dim).child(this.note)),
-      );
-  }
-
   // A search keeps every group open; a click then changes nothing.
   toggleFold(id) {
-    if (this.query) return;
+    if (this.search.query) return;
     toggle(this.folded, id);
     saveIn('folded', this.folded, [id]);
   }
@@ -990,10 +783,9 @@ export default class Flock extends View {
         iconButton(t, {
           id: 'flock-search',
           name: 'search',
-          on: this.searching,
+          on: this.search.isOpen,
           onClick: (_event, later) => {
-            if (this.searching) this.closeSearch();
-            else this.openSearch();
+            this.search.toggle();
             later.notify();
           },
           tip: 'Filter agents',
@@ -1009,7 +801,7 @@ export default class Flock extends View {
       );
     return [
       heading,
-      ...(this.searching || this.query ? [this.searchBox(t)] : []),
+      ...(this.search.isOpen || this.search.query ? [this.search.box(t)] : []),
       ...(result.view.chips ? [chips(t, result)] : []),
       ...(result.hidden > 0 ? [this.hiddenNote(t, result)] : []),
     ];

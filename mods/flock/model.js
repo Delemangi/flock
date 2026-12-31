@@ -303,10 +303,6 @@ export const countStatuses = (rows) => {
   return counts;
 };
 
-// The most urgent status among counts, or null when there are none.
-export const topStatus = (counts) =>
-  STATUSES.find((status) => counts[status] > 0) ?? null;
-
 const byText = (a, b) => (a < b ? -1 : Number(a > b));
 
 const COMPARE = {
