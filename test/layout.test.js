@@ -92,7 +92,7 @@ test('the column Flock is in, to unfold it', () => {
     type: 'column',
   };
   const tree = { children: [side, { id: 'work' }], id: 'root', type: 'row' };
-  assert.equal(columnOf(tree), 'side');
+  assert.deepEqual(columnOf(tree), { id: 'side', px: 60 });
   assert.equal(columnOf({ ...tree, children: [flock] }), null);
   assert.equal(columnOf(null), null);
 });

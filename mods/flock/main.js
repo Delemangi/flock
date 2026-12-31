@@ -547,7 +547,8 @@ export default class Flock extends View {
   }
 
   isNarrow() {
-    return this.width !== null && this.layoutWidth() < NARROW_PX;
+    const zoom = Number(settings()?.zoom) || 1;
+    return this.width !== null && this.width / zoom < NARROW_PX;
   }
 
   jumpToNeedingYou() {
@@ -562,9 +563,18 @@ export default class Flock extends View {
     goTo(target);
   }
 
-  // The pane's width in the layout's pixels, before zoom.
-  layoutWidth() {
-    return this.width / (Number(settings()?.zoom) || 1);
+  // A finished helper without a pane turns idle once looked at, as Herdr does
+  // for agents with one.
+  lookAt(lone) {
+    const finished = lone.filter((agent) => agent.status === 'done');
+    for (const agent of finished) {
+      const entry = this.seen[agent.address];
+      if (agent.focused && !entry.looked) {
+        entry.looked = true;
+        localStorage.setItem('seen', JSON.stringify(this.seen));
+      }
+      if (entry.looked) agent.status = 'idle';
+    }
   }
 
   machineKeys() {
@@ -574,10 +584,11 @@ export default class Flock extends View {
   openSearch() {
     // A folded sidebar has no room for the box, so it unfolds meanwhile.
     if (this.isNarrow()) {
-      const id = columnOf(layout());
-      if (!id) return;
-      this.rail = { id, px: Math.round(this.layoutWidth()) };
-      run('layout.resize', { id, px: shared('sidebar.width') ?? SIDEBAR_PX });
+      const column = columnOf(layout());
+      if (!column) return;
+      this.rail = column;
+      const px = shared('sidebar.width') ?? SIDEBAR_PX;
+      run('layout.resize', { id: column.id, px });
       this.focusSoon = true;
       this.searching = true;
       return;
@@ -626,9 +637,11 @@ export default class Flock extends View {
       spaces: spaces(),
       terminals: terminals(),
     };
-    const list = [...known.agents, ...loneHelpers(known)];
+    const lone = loneHelpers(known);
+    const list = [...known.agents, ...lone];
     const now = Date.now();
     this.track(list, now);
+    this.lookAt(lone);
     const result = arrange({
       agents: list,
       now,
@@ -682,7 +695,8 @@ export default class Flock extends View {
 
   rows(ctx, result) {
     const { t } = ctx;
-    if (result.total === 0 && result.groups.length === 0) {
+    const isEmpty = result.groups.every((g) => g.kind !== 'machine');
+    if (isEmpty && result.total === 0) {
       return [
         div()
           .px(8)

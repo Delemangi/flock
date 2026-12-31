@@ -79,7 +79,8 @@ export const withoutFlock = (tree) => {
   }));
 };
 
-// The id of the column Flock is in, the one a width can be set on, or null.
+// The column Flock is in, the one a width can be set on, as { id, px }, or
+// null.
 export const columnOf = (tree) => {
   let found = null;
   const visit = (node, column) => {
@@ -88,7 +89,7 @@ export const columnOf = (tree) => {
     for (const child of childrenOf(node)) {
       const isColumn =
         node.type === 'row' && child?.id && Number.isFinite(child.size?.px);
-      visit(child, isColumn ? child.id : column);
+      visit(child, isColumn ? { id: child.id, px: child.size.px } : column);
     }
   };
   visit(tree, null);

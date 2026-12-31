@@ -12,6 +12,7 @@ import {
 } from 'herdr';
 
 import { GROUPS, machineName, normalizeView, SORTS, TUCKS } from './model.js';
+import { peekAt } from './rows.js';
 import { icon } from './widgets.js';
 
 export const VIEW_KEY = 'flock.view';
@@ -290,7 +291,11 @@ export const rowMenu = (t) => {
         iconName: 'search',
         id: 'peek',
         label: 'Peek',
-        onClick: act('terminal.peek', { terminal: p.address }),
+        onClick: () => {
+          // First, or the menu closing takes the keyboard from the peek.
+          close();
+          peekAt(p.address);
+        },
       }),
     )
     .when(hasPane, (el) =>

@@ -224,14 +224,17 @@ export const loneHelpers = ({
   const tabOfTerminal = new Map(panes.map((p) => [p.terminal, p.tab]));
   const tabs = tabsOf(spaces);
   // The tab its first starter is in, or null when an agent on the way up shows
-  // it already or no pane is at the top.
+  // it already or no pane is at the top. An agent shows only what live
+  // terminals link to it.
   const homeOf = (terminal) => {
     const seen = new Set();
     let { parent } = terminal;
+    let isLinked = true;
     while (parent && !seen.has(parent)) {
       seen.add(parent);
       const starter = byAddress.get(parent);
-      if (listed.has(parent) || (starter && reports(starter))) return null;
+      isLinked &&= starter?.state === 'live';
+      if (isLinked && (listed.has(parent) || reports(starter))) return null;
       if (tabOfTerminal.has(parent)) {
         return tabs.get(tabOfTerminal.get(parent)) ?? null;
       }
@@ -255,7 +258,8 @@ export const loneHelpers = ({
         program: t.program ?? {},
         seq: 0,
         since: t.status_ms ?? null,
-        status: helperStatus(t, new Map()),
+        // No agent passes its news on, so a finished one says so itself.
+        status: t.status === 'done' ? 'done' : helperStatus(t, new Map()),
         title: t.title ?? '',
       };
     });

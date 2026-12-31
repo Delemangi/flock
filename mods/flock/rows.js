@@ -19,6 +19,11 @@ const peeked = { terminal: null };
 // Goes to an agent or a helper. A helper without a pane of its own can't be
 // focused, only peeked at; that peek closes before going on, as it would cover
 // what comes next.
+export const peekAt = (terminal) => {
+  peeked.terminal = terminal;
+  run('terminal.peek', { terminal });
+};
+
 export const goTo = (terminal) => {
   const here = focused();
   const isPeeking =
@@ -32,8 +37,7 @@ export const goTo = (terminal) => {
     run('agent.focus', { terminal });
     return;
   }
-  peeked.terminal = terminal;
-  run('terminal.peek', { terminal });
+  peekAt(terminal);
 };
 
 // What a row's mark says when it is a helper's.

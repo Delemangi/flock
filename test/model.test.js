@@ -630,8 +630,14 @@ describe('arrange: nothing out of sight', () => {
       live('script', 't2', null),
       live('deep', 'script', 'error'),
       live('elsewhere', 'gone', 'blocked'),
+      // Its starter ended, so the agent's row can't reach it.
+      { ...live('ended', 't1', 'idle'), state: 'finished' },
+      live('cut-off', 'ended', 'done'),
     ];
-    const panes = [{ pane: 'p2', tab: 'tab2', terminal: 't2' }];
+    const panes = [
+      { pane: 'p1', tab: 'tab2', terminal: 't1' },
+      { pane: 'p2', tab: 'tab2', terminal: 't2' },
+    ];
     const spaces = [
       { id: 'sp2', name: 'tools', tabs: [{ id: 'tab2', index: 1, name: '1' }] },
     ];
@@ -641,10 +647,11 @@ describe('arrange: nothing out of sight', () => {
       [
         ['lone', 'blocked', 'tools', null],
         ['deep', 'blocked', 'tools', null],
+        ['cut-off', 'done', 'tools', null],
       ],
     );
     const result = arrange({ agents: [...agents, ...lone], terminals });
     assert.deepEqual(result.needing.toSorted(), ['deep', 'lone', 'under']);
-    assert.equal(result.total, 3);
+    assert.equal(result.total, 4);
   });
 });
