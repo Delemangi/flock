@@ -9,11 +9,9 @@ and keeps many agents on many machines easy to tell apart:
   machine by name. A machine Herdr can't reach says "offline", and stays in
   the list even when none of its agents are known. Group by space, program or
   status instead, with or without a second level.
-- **Each row says what it's about.** The project comes first, then the agent's
-  title. Agents that work, finished, need you or are pinned have a second line:
-  the question they ask, their recap or their last message. When the screen
-  doesn't make that clear, it is the branch, unless that is main or master.
-  Hover a row for all of it.
+- **Each row says what it's about**, on one line: the project, then the agent's
+  title. Hover a row for the rest: its branch and the question it asks, its
+  recap or its last message.
 - **The ones you need, at hand.** Pinned agents stay on top in the same order,
   numbered, so a key can go to each (see [Keys](#keys)).
 - **Put away.** The archive button on a row (or its menu, or a key) takes the
@@ -25,14 +23,13 @@ and keeps many agents on many machines easy to tell apart:
   their machine, so spaces where nothing is going on take no room. Going to
   one leaves it where it is. Idle agents untouched for a day are drawn
   fainter.
-- **What needs you, first.** Rows go by urgency (needs you, done, working,
-  idle), then by the latest change; or by last change, name or space order.
-  Spaces in a machine go by urgency too. The heading says how many agents need
+- **What needs you, first.** Rows go by who needs you, then by the latest change; or
+  by last change, name or space order. Looking at an agent never moves it. The heading says how many agents need
   you, or else how many finished; click it, or run "Go to the next agent that
   needs you or finished" from the palette. It goes to those that need you, then
   to the finished ones you haven't looked at, the longest waiting first, also
   those a filter hides. The list scrolls to the one you go to.
-- **Filters.** Chips for each status and each machine hide or show their rows.
+- **Filters.** Chips for every status and each machine hide or show their rows.
   The search box looks through every agent, hidden by a chip or not, and
   matches every word against the row's name, space, tab, title, program,
   machine and status. A search also shows matches in folded groups,
@@ -86,15 +83,14 @@ ships.
 The layers button in the pane's heading (or "Group and order agents" in the
 palette) opens the view menu. Every copy of Flock shares these settings:
 
-| Setting               | Choices                                         | Default         |
-| --------------------- | ----------------------------------------------- | --------------- |
-| Group by              | Machine, Space, Program, Status, Nothing        | Machine         |
-| Then by               | Space, Program, Status, Nothing                 | Space           |
-| Order                 | Needs you first, Last change, Name, Space order | Needs you first |
-| Collapse idle agents  | Never, After an hour, After a day               | After an hour   |
-| What agents last said | shown or hidden                                 | shown           |
-| Helpers               | under their agent, or hidden                    | shown           |
-| Filter chips          | shown or hidden                                 | shown           |
+| Setting              | Choices                                         | Default         |
+| -------------------- | ----------------------------------------------- | --------------- |
+| Group by             | Machine, Space, Program, Status, Nothing        | Machine         |
+| Then by              | Space, Program, Status, Nothing                 | Space           |
+| Order                | Needs you first, Last change, Name, Space order | Needs you first |
+| Collapse idle agents | Never, After an hour, After a day               | After an hour   |
+| Helpers              | under their agent, or hidden                    | shown           |
+| Filter chips         | shown or hidden                                 | shown           |
 
 A group of one agent goes without its own header; the row names its space
 instead, unless the agent has the same name. Folded groups are remembered per pane.
@@ -140,8 +136,8 @@ redraws once a minute only so the "12m" times stay right. An agent's time
 comes from Herdr, or, for older cores on other machines that don't report it,
 from when Flock saw its state change. It sets the order Herdr's next and
 previous agent keys follow to the order it draws. What an agent last said comes
-from the text on its screen, read again every 15 seconds while it works and
-every minute after; it is kept only in memory. Flock sends nothing anywhere and
+from the text on its screen, read again every half minute while it works and every two minutes after, and
+kept only in memory. Flock sends nothing anywhere and
 starts no processes.
 
 ## Development
