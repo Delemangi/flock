@@ -132,6 +132,13 @@ const toggle = (set, value) => {
 // Branches everyone is on, which say nothing about the work.
 const PLAIN_BRANCHES = new Set(['main', 'master']);
 
+// Each one that needs the person once: a pinned helper may be under a pinned
+// agent too.
+const pinnedCounts = (rows) => ({
+  ...countStatuses(rows),
+  blocked: new Set(rows.flatMap((row) => row.needing)).size,
+});
+
 const needText = (count) => `${count} need${count === 1 ? 's' : ''} you`;
 
 const tuckText = (count, tuck) =>
@@ -164,9 +171,11 @@ export default class Flock extends View {
     }
     this.foldAt = request.at;
     // Unfolding also takes the groups not drawn now (all idle, or filtered
-    // out); helpers ("h:") have folds of their own.
+    // out) and those another pane folded; helpers ("h:") have folds of their own.
     const ids = request.open
-      ? [...this.folded].filter((id) => !id.startsWith('h:'))
+      ? [...this.folded, ...loadSet('folded')].filter(
+          (id) => !id.startsWith('h:'),
+        )
       : [
           'pinned',
           ...result.groups.flatMap((g) => [
@@ -753,7 +762,7 @@ export default class Flock extends View {
     if (result.pinned.length > 0) {
       const node = {
         // Folded, only the header can say that one needs the person.
-        counts: this.isFolded('pinned') ? countStatuses(result.pinned) : null,
+        counts: this.isFolded('pinned') ? pinnedCounts(result.pinned) : null,
         depth: 0,
         id: 'pinned',
         kind: 'pinned',
