@@ -222,7 +222,7 @@ describe('reading screens', () => {
     assert.equal(messages.of('a').text, 'On it now.');
     assert.equal(messages.tick(10_000), false);
     assert.equal(reads.length, 5);
-    messages.tick(22_000);
+    messages.tick(37_000);
     assert.equal(reads.length, 6);
   });
 

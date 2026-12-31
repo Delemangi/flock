@@ -1,12 +1,11 @@
-// An agent's row: on one line its space and name, how long ago it changed and
-// its status; one that is going on, finished or pinned also says, on a second
-// line, what it last said or asks.
+// An agent's row: its space and name, how long ago it changed and its status, on
+// one line. What it last said is in its tooltip.
 import { h_flex as hFlex, v_flex as vFlex } from 'gpui-base';
 import { div } from 'gpui-kit';
 import { run } from 'herdr';
 
 import { openMenu } from './menus.js';
-import { ago, hasMessage, machineOf, markStatus, STATUSES } from './model.js';
+import { ago, machineOf, markStatus, STATUSES } from './model.js';
 import { goTo, rowTip } from './rows.js';
 import { icon, programIcon, statusMark } from './widgets.js';
 
@@ -16,8 +15,6 @@ const STALE_MS = 86_400_000;
 // follows. A second part of a few letters is always whole, and the first has
 // all it leaves.
 const FIRST_SHARE = '75%';
-// With what it last said under it, a row's second part matters less.
-const FIRST_SHARE_TALL = '90%';
 const SHORT = 6;
 // A first part this long leaves a second one no room worth using, unless
 // another row starts the same: then the second one tells them apart.
@@ -90,15 +87,10 @@ const helperFold = (flock, t, row) => {
 const note = (t, text) =>
   div().flex_none().text_size(10.5).text_color(t.dim).child(text);
 
-const shareOf = ({ isAlike, tall }) => {
-  if (isAlike) return FIRST_SHARE_ALIKE;
-  return tall ? FIRST_SHARE_TALL : FIRST_SHARE;
-};
-
 // The row's words: its first part, then the second, fainter, and what tells it
 // from one that reads the same.
-const words = (t, row, { idle, isAlike, tall }) => {
-  const isFull = tall && !isAlike && row.first.length > LONG;
+const words = (t, row, { idle, isAlike }) => {
+  const isFull = !isAlike && row.first.length > LONG;
   const second = isFull ? '' : (row.second ?? '');
   const isShort = second.length <= SHORT;
   return hFlex()
@@ -110,7 +102,7 @@ const words = (t, row, { idle, isAlike, tall }) => {
       div()
         .min_w(0)
         .when(!isShort, (el) =>
-          el.flex_none().max_w(shareOf({ isAlike, tall })),
+          el.flex_none().max_w(isAlike ? FIRST_SHARE_ALIKE : FIRST_SHARE),
         )
         .truncate()
         .text_color(idle ? t.muted : t.foreground)
@@ -157,13 +149,11 @@ export const agentRow = (flock, ctx, row, depth) => {
   const isHovered = flock.hovered === agent.address && Boolean(agent.pane);
   const picked = ctx.picked === agent.address;
   const pic = programIcon(agent.program, 15, t.foreground);
-  const says = ctx.view.messages && hasMessage(row);
-  const said = says ? flock.messages.of(agent.address) : null;
+  const said = flock.messages.of(agent.address);
   const branch = flock.branchOf(agent);
-  const second = says ? (said?.text ?? branch) : null;
   const number = ctx.query ? 0 : ctx.numbers.indexOf(agent.address) + 1;
   const line = hFlex()
-    .h(second ? 22 : 28)
+    .h(28)
     .gap(8)
     .items_center()
     .when(Boolean(pic), (el) => el.child(pic))
@@ -171,7 +161,6 @@ export const agentRow = (flock, ctx, row, depth) => {
       words(t, row, {
         idle,
         isAlike: ctx.firsts.get(row.first) > 1,
-        tall: Boolean(second),
       }),
     )
     .when(Boolean(row.machine), (el) => el.child(note(t, row.machine)))
@@ -189,7 +178,7 @@ export const agentRow = (flock, ctx, row, depth) => {
   const drawn = vFlex()
     .id(`a-${agent.address}`)
     .flex_none()
-    .h(second ? 43 : 28)
+    .h(28)
     .pl(8 + depth * 12)
     .pr(6)
     .rounded(7)
@@ -217,18 +206,7 @@ export const agentRow = (flock, ctx, row, depth) => {
         tab: agent.tab,
       }),
     )
-    .child(line)
-    .when(Boolean(second), (el) =>
-      el.child(
-        div()
-          .pl(pic ? 23 : 0)
-          .pr(6)
-          .truncate()
-          .text_size(11.5)
-          .text_color(said?.isQuestion ? t.foreground : t.muted)
-          .child(second),
-      ),
-    );
+    .child(line);
   ctx.drawn.set(agent.address, drawn);
   return drawn;
 };

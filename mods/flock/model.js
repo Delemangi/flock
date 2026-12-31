@@ -42,7 +42,6 @@ export const DEFAULT_VIEW = {
   hiddenMachines: [],
   hiddenStatuses: [],
   inner: 'space',
-  messages: true,
   sort: 'urgency',
   tuck: '1h',
 };
@@ -66,6 +65,18 @@ const strings = (value, allowed = null) =>
       ]
     : [];
 
+// What Flock remembers of an agent: its state and since when (`at`), whether it
+// has finished unseen (`done`), and when the person looked at it then
+// (`viewed`). Done and idle are one state, as looking isn't the agent doing
+// anything. The same entry back when nothing changed.
+export const stampOf = (entry, status, now) => {
+  const isDone = status === 'done';
+  const state = isDone ? 'idle' : status;
+  if (entry?.s !== state) return { at: now, done: isDone, s: state };
+  if (Boolean(entry.done) === isDone) return entry;
+  return { ...entry, done: isDone, ...(!isDone && { viewed: now }) };
+};
+
 // The view as stored in Herdr's shared values, with anything unknown or
 // missing back at its default. The second level is never the first one.
 export const normalizeView = (value) => {
@@ -80,7 +91,6 @@ export const normalizeView = (value) => {
     hiddenMachines: strings(view.hiddenMachines),
     hiddenStatuses: strings(view.hiddenStatuses, STATUSES),
     inner,
-    messages: view.messages !== false,
     sort: pick(view.sort, SORT_IDS, DEFAULT_VIEW.sort),
     tuck: pick(view.tuck, TUCK_IDS, DEFAULT_VIEW.tuck),
   };
@@ -273,11 +283,6 @@ export const loneHelpers = ({
 
 const emptyCounts = () => ({ blocked: 0, done: 0, idle: 0, working: 0 });
 
-// A row that also says what its agent last said: one going on, finished,
-// pinned, or the one the person is on.
-export const hasMessage = (row) =>
-  Boolean(row.agent.pinned || row.here) || row.agent.status !== 'idle';
-
 // A row's status for its group's counts and the filters: its own, or a
 // helper's when that is more urgent.
 export const rowStatus = (row) =>
@@ -304,7 +309,11 @@ const COMPARE = {
   opened: (x, y) => x.index - y.index,
   recent: (x, y) =>
     (y.since ?? 0) - (x.since ?? 0) || (y.agent.seq ?? 0) - (x.agent.seq ?? 0),
-  urgency: (x, y) => y.rank - x.rank || COMPARE.recent(x, y),
+  // Finished ones count as the rest: looking at one turns it idle, which must
+  // not move it.
+  urgency: (x, y) =>
+    Number(y.rank === RANK.blocked) - Number(x.rank === RANK.blocked) ||
+    COMPARE.recent(x, y),
 };
 
 // Where a row goes for one grouping: its group's key, name and order.
@@ -428,7 +437,7 @@ const finishRows = (rows, view, { now, places }) => {
       row.agent.status === 'idle' &&
       row.rank <= RANK.idle &&
       row.since !== null &&
-      now - row.since > tuckMs;
+      now - Math.max(row.since, row.viewed ?? 0) > tuckMs;
     (quiet ? tucked : shown).push(row);
   }
   tellApart(rows, places);
@@ -486,11 +495,6 @@ const buildGroups = (rows, view, context) => {
         solo: finished.rows.length === 1,
         tucked: [],
       });
-    }
-    // Needs you first goes for the inner groups too, by their first rows; those
-    // as urgent keep their order.
-    if (view.sort === 'urgency') {
-      children.sort((x, y) => y.rows[0].rank - x.rows[0].rank);
     }
     return { ...node, children, tucked: tucked.toSorted(COMPARE.recent) };
   });
@@ -571,7 +575,7 @@ const onlyHelper = (helpers, on) =>
 // Each agent as a row, with its helpers and its urgency: its own status, or a
 // helper's when that is more urgent (a helper's "done" is no news). `nested`:
 // a helper with a pane of its own, which an agent's tree has too.
-const toRows = ({ agents, on, sinceOf, terminals, view }) => {
+const toRows = ({ agents, on, sinceOf, terminals, view, viewedOf }) => {
   const listed = new Map(agents.map((a) => [a.address, a.status]));
   const trees = new Map(
     agents.map((a) => [a.address, helperTree(terminals, a.address)]),
@@ -611,6 +615,7 @@ const toRows = ({ agents, on, sinceOf, terminals, view }) => {
       since: sinceOf(agent),
       spaceOrder: spaceOrder.get(agent.space),
       tree: helpers,
+      viewed: viewedOf(agent),
     };
   });
 };
@@ -685,6 +690,8 @@ const machineList = (agents, offline) => {
 //   order: every shown agent's address in drawn order, for agent.next;
 //   picks: what a search's arrow keys go through, in drawn order: the shown
 //   agents and, under them, the helpers with a pane that match too;
+//   (`viewedOf`: when the person looked at an agent that had finished, which
+//   then stays in place as long as any idle one);
 //   needing: every address that needs the person, in the order drawn without
 //   filters; finished: the finished agents not looked at yet, the longest
 //   waiting first; away: the rows put away with their tab; counts / machines:
@@ -700,6 +707,7 @@ export const arrange = ({
   sinceOf = (agent) => agent.since ?? null,
   terminals = [],
   view: given = DEFAULT_VIEW,
+  viewedOf = () => null,
 } = {}) => {
   const view = normalizeView(given);
   const isShown = (key) => !query.trim() && !view.hiddenMachines.includes(key);
@@ -709,7 +717,7 @@ export const arrange = ({
     places: placesOf(panes),
     view,
   };
-  const all = toRows({ agents, on, sinceOf, terminals, view });
+  const all = toRows({ agents, on, sinceOf, terminals, view, viewedOf });
   const own = all.filter((row) => !row.nested || row.agent.pinned);
   const rows = own.filter((row) => !isAway(row, away));
   // A search finds the ones put away too.

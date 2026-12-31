@@ -99,7 +99,7 @@ const thenChoicesOf = (v) =>
   );
 
 // The view menu's height, from its sections (25 px a title) and rows (24 px,
-// the last 5 being the three Show rows and the two fold rows) plus the panel's
+// the last 4 being the two Show rows and the two fold rows) plus the panel's
 // padding, so it opens without a scrollbar when the window is tall enough. It
 // is set when the menu opens: a "Then by" that appears while it is open scrolls
 // instead.
@@ -112,7 +112,7 @@ const viewMenuHeight = () => {
     (grouped ? thenChoicesOf(v).length : 0) +
     SORTS.length +
     TUCKS.length +
-    5;
+    4;
   return titles * 25 + rows * 24 + 16;
 };
 
@@ -183,14 +183,6 @@ export const viewMenu = (t) => {
       }),
     )
     .child(title(t, 'Show'))
-    .child(
-      item(t, {
-        id: 'show-messages',
-        label: 'What agents last said',
-        on: v.messages,
-        onClick: () => setView({ messages: !v.messages }),
-      }),
-    )
     .child(
       item(t, {
         id: 'show-helpers',

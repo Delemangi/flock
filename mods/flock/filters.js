@@ -27,14 +27,14 @@ export const toggleStatus = (status) => {
 // several. A struck-through chip hides its rows.
 export const chips = (t, result) => {
   const { counts, machines, view: v } = result;
-  const statusChips = STATUSES.filter(
-    (s) => counts[s] > 0 || v.hiddenStatuses.includes(s),
-  ).map((status) =>
+  // Every status, without its count, so the chips never wrap differently and
+  // move the list as agents start and finish.
+  const statusChips = STATUSES.map((status) =>
     chip(t, {
-      color: t[status] ?? null,
+      color: counts[status] > 0 ? (t[status] ?? null) : t.dim,
       id: `chip-${status}`,
-      label: `${STATUS_NAMES[status]} ${counts[status]}`,
-      name: STATUS_NAMES[status].toLowerCase(),
+      label: STATUS_NAMES[status],
+      name: `${STATUS_NAMES[status].toLowerCase()} (${counts[status]})`,
       on: !v.hiddenStatuses.includes(status),
       onClick: () => toggleStatus(status),
     }),

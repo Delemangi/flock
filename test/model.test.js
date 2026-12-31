@@ -7,7 +7,6 @@ import {
   arrange,
   cleanTitle,
   focusedRows,
-  hasMessage,
   helperStatus,
   loneHelpers,
   machineOf,
@@ -17,6 +16,7 @@ import {
   normalizeView,
   railParts,
   shownHelpers,
+  stampOf,
 } from '../mods/flock/model.js';
 
 const NOW = 1_800_000_000_000;
@@ -268,8 +268,8 @@ describe('arrange', () => {
     assert.deepEqual(arrange({ agents, now: NOW, view }).order, [
       't3',
       't4',
-      't2',
       't1',
+      't2',
     ]);
     assert.deepEqual(
       arrange({ agents, now: NOW, view: { ...view, sort: 'opened' } }).order,
@@ -713,15 +713,6 @@ test('the folded sidebar parts pinned agents and machines', () => {
   assert.equal(parts({ group: 'program' }).length, 2);
 });
 
-const says = (fields) =>
-  arrange({
-    agents: [agent('t1', fields)],
-    now: NOW,
-    view: { inner: 'none' },
-  })
-    .groups.flatMap((g) => g.rows)
-    .every(hasMessage);
-
 describe('next, pinned and put away', () => {
   test('next: those that need you, then the finished ones, then around', () => {
     const agents = [
@@ -776,24 +767,42 @@ describe('next, pinned and put away', () => {
     assert.deepEqual(arrange(given).needing, ['t2']);
     assert.equal(arrange(given).away.length, 0);
   });
+});
 
-  test('which rows say what the agent last said', () => {
-    assert.equal(says({ status: 'done' }), true);
-    assert.equal(says({ status: 'idle' }), false);
-    assert.equal(says({ focused: true, status: 'idle' }), true);
+const agentsWith = (status) => [
+  agent('t1', { since: NOW - 60_000, status: 'working' }),
+  agent('t2', { since: NOW - 5 * HOUR, status, tab_index: 2 }),
+  agent('t3', { since: NOW - 2 * 60_000, status: 'done', tab_index: 3 }),
+  agent('t4', { space: 'sp2', space_name: 'api', status: 'blocked' }),
+];
+
+const orderOf = (status, viewed = null) =>
+  arrange({
+    agents: agentsWith(status),
+    now: NOW,
+    viewedOf: (a) => (a.address === 't2' ? viewed : null),
+  }).groups[0].children.map((node) => node.rows.map((r) => r.agent.address));
+
+describe('looking at a finished agent leaves every row in place', () => {
+  test('whatever its age', () => {
+    assert.deepEqual(orderOf('done'), [['t1', 't3', 't2'], ['t4']]);
+    assert.deepEqual(orderOf('idle', NOW), orderOf('done'));
+  });
+
+  test('until it is idle for long', () => {
+    assert.deepEqual(orderOf('idle', NOW - 2 * HOUR), [['t1', 't3'], ['t4']]);
   });
 });
 
-test('needs you first also goes for the spaces in a machine', () => {
-  const agents = [
-    agent('t1', { space: 'a', space_name: 'a' }),
-    agent('t2', { space: 'b', space_name: 'b' }),
-    agent('t3', { space: 'c', space_name: 'c', status: 'blocked' }),
-  ];
-  const spacesOf = (sort) =>
-    arrange({ agents, now: NOW, view: { sort } }).groups[0].children.map(
-      (node) => node.label,
-    );
-  assert.deepEqual(spacesOf('urgency'), ['c', 'a', 'b']);
-  assert.deepEqual(spacesOf('opened'), ['a', 'b', 'c']);
+test('what Flock remembers of an agent', () => {
+  const working = stampOf(undefined, 'working', 1);
+  assert.equal(stampOf(working, 'working', 2), working);
+  const done = stampOf(working, 'done', 3);
+  assert.deepEqual(done, { at: 3, done: true, s: 'idle' });
+  const seen = stampOf(done, 'idle', 4);
+  assert.deepEqual(seen, { at: 3, done: false, s: 'idle', viewed: 4 });
+  assert.equal(stampOf(seen, 'idle', 5), seen);
+  // An entry from an older Flock.
+  const old = { at: 1, s: 'idle' };
+  assert.equal(stampOf(old, 'idle', 5), old);
 });

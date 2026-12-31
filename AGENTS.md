@@ -48,6 +48,8 @@ Agents pane. Read `README.md` for its behavior.
   agent you're on shows under its group's header when that is folded. The
   agent you're on stays among the collapsed idle agents, shown under their
   row even when it is closed, so going to it doesn't move it.
+- A row is one line: how many agents fit matters more than what each one says.
+- Looking at an agent, or a count changing, never moves a row.
 - A helper you're on counts as its agent being the one you're on.
 - A search looks through every agent, and going to the next agent that needs
   you reaches every one, whatever the filters hide.

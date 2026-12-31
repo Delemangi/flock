@@ -53,10 +53,10 @@ import {
   arrange,
   flatRows,
   focusedRows,
-  hasMessage,
   loneHelpers,
   nextToSee,
   shownHelpers,
+  stampOf,
 } from './model.js';
 import { goTo, helperRow, railRows } from './rows.js';
 import { countMarks, icon, iconButton } from './widgets.js';
@@ -612,10 +612,14 @@ export default class Flock extends View {
       sinceOf: (a) => a.since ?? this.seen[a.address]?.at ?? null,
       terminals: known.terminals,
       view: view(),
+      viewedOf: (a) => this.seen[a.address]?.viewed ?? null,
     });
     this.result = result;
     this.prune(result);
-    this.wantMessages(result, now);
+    this.messages.want(
+      list.map(({ address, status }) => ({ address, status })),
+      now,
+    );
     this.applyFoldRequest(result);
     const order = result.order.join('\n');
     if (order !== this.lastOrder) {
@@ -955,9 +959,10 @@ export default class Flock extends View {
   track(list, now) {
     let dirty = false;
     for (const agent of list) {
-      const state = agent.status === 'done' ? 'idle' : agent.status;
-      if (this.seen[agent.address]?.s === state) continue;
-      this.seen[agent.address] = { at: now, s: state };
+      const entry = this.seen[agent.address];
+      const next = stampOf(entry, agent.status, now);
+      if (next === entry) continue;
+      this.seen[agent.address] = next;
       dirty = true;
     }
     if (!dirty) return;
@@ -968,19 +973,5 @@ export default class Flock extends View {
       }
     }
     localStorage.setItem('seen', JSON.stringify(this.seen));
-  }
-
-  // The screens to read: of the agents whose rows say what they last said.
-  wantMessages(result, now) {
-    const rows = result.view.messages
-      ? [...result.pinned, ...flatRows(result.groups)].filter(hasMessage)
-      : [];
-    this.messages.want(
-      rows.map(({ agent }) => ({
-        address: agent.address,
-        status: agent.status,
-      })),
-      now,
-    );
   }
 }

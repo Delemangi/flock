@@ -9,8 +9,8 @@ const ROWS = [60, 128];
 const SETTLE_MS = 700;
 // When a screen is read again: a working agent says new things, and a recap
 // comes some minutes after the end.
-const AGAIN_WORKING_MS = 15_000;
-const AGAIN_MS = 60_000;
+const AGAIN_WORKING_MS = 30_000;
+const AGAIN_MS = 120_000;
 // One that starts work has said nothing yet.
 const AGAIN_SILENT_MS = 4_000;
 
@@ -64,7 +64,7 @@ export const createMessages = (read) => {
       entry.next = now + waitOf(due.status, said);
       return isNew;
     },
-    // The agents whose messages are drawn, each with its status. One whose
+    // The agents whose messages may be shown, each with its status. One whose
     // status changed is read again soon.
     want: (list, now) => {
       wanted = list;
