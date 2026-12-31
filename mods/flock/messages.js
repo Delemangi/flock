@@ -1,6 +1,6 @@
 // What each agent last said, read from its screen now and then and kept only
 // in memory. Free of Herdr imports so the Node tests can load it.
-import { linesOf, summaryOf } from './summary.js';
+import { limitIn, linesOf, summaryOf } from './summary.js';
 
 // How many of the last rows are read: few first, as each costs time, then, when
 // they don't say, the most Herdr gives at once.
@@ -27,7 +27,13 @@ const waitOf = ({ age, hasScreen, said, status }) => {
   return hasScreen && age > QUIET_MS ? Infinity : AGAIN_MS;
 };
 
-const isSame = (a, b) => a?.text === b?.text && a?.isQuestion === b?.isQuestion;
+const isSame = (a, b) =>
+  a.said?.text === b.said?.text &&
+  a.said?.isQuestion === b.said?.isQuestion &&
+  a.limit?.resets === b.limit?.resets &&
+  a.limit?.resumes === b.limit?.resumes;
+
+const NOTHING = { hasScreen: false, limit: null, said: null };
 
 // `read` is Herdr's terminalRows(terminal, from, count).
 export const createMessages = (read) => {
@@ -37,24 +43,29 @@ export const createMessages = (read) => {
   const look = (address, status) => {
     try {
       const total = read(address, 0, 1)?.total;
-      if (!total) return { hasScreen: false, said: null };
+      if (!total) return NOTHING;
       let best = null;
+      let limit = null;
       for (const [i, count] of ROWS.entries()) {
         // The first ones already had them all.
         if (i > 0 && total <= ROWS[i - 1]) break;
         const screen = read(address, Math.max(0, total - count), count);
-        const said = screen && summaryOf(linesOf(screen.rows), status);
-        if (said?.isSure) return { hasScreen: true, said };
+        const lines = screen ? linesOf(screen.rows) : [];
+        const said = summaryOf(lines, status);
+        limit ??= limitIn(lines, status);
+        if (said?.isSure) return { hasScreen: true, limit, said };
         best = said ?? best;
       }
-      return { hasScreen: true, said: best };
+      return { hasScreen: true, limit, said: best };
     } catch {
       // Gone meanwhile.
-      return { hasScreen: false, said: null };
+      return NOTHING;
     }
   };
 
   return {
+    // The usage limit that stopped the agent (limitIn, summary.js), or null.
+    limitOf: (address) => known.get(address)?.limit ?? null,
     of: (address) => known.get(address)?.said ?? null,
     // Reads the screen that has been due the longest, one at a time so drawing
     // never waits long; true when it says something new.
@@ -66,8 +77,9 @@ export const createMessages = (read) => {
         );
       if (!due) return false;
       const entry = known.get(due.address);
-      const { hasScreen, said } = look(due.address, due.status);
-      const isNew = !isSame(entry.said, said);
+      const { hasScreen, limit, said } = look(due.address, due.status);
+      const isNew = !isSame(entry, { limit, said });
+      entry.limit = limit;
       entry.said = said;
       const age = now - entry.at;
       entry.next = now + waitOf({ age, hasScreen, said, status: due.status });

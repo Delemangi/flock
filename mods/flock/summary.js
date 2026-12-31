@@ -21,12 +21,12 @@ const RECAP_HINT = '(turn off recaps in /config)';
 const MESSAGE = /^[●•⏺]\s+/u;
 const LIST_ITEM = /^(?:[-*]|\d+[.)])\s+/u;
 // A line that starts a block, whatever is above it.
-const STARTS = /^(?:[●•⏺※↳✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
+const STARTS = /^(?:[●•⏺※↳∷✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
 // The output of a tool, which makes the block above it that tool's.
 const OUTPUT = /^[⎿└]/u;
 const NOISE = [
   // Tables, boxes, tool calls and headings.
-  /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿→←$✱⚙%~#]/u,
+  /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿∷→←$✱⚙%~#]/u,
   // "✻ Churned for 13s", "✽ Lollygagging… (2m)".
   /^[^\p{Letter}\p{Number}\s]\s+\p{Uppercase_Letter}[\p{Letter}\p{Mark}'-]+(?:…| for \d)/u,
   /^(?:[●•⏺]\s+)?(?:Cogitated|Thought|Worked) for \d/u,
@@ -217,6 +217,34 @@ const fromFinished = (turn) => {
   return saidBy(
     recap > message ? turn[recap] : (turn[message] ?? prose.at(-1)),
   );
+};
+
+// Claude Code's notice that the account is out of usage, and what it then says
+// of going on by itself.
+const LIMIT =
+  /^⎿\s+You've hit your .*limit · resets (?<resets>[^(]+?)(?: \(|$)/u;
+const GOES_ON = /^∷ .*(?:continu\w* automatically|automatic continue)/iu;
+const RESUMES = /set to continue automatically/iu;
+const IS_RESET = /limit reset ·|available again/iu;
+
+// Whether a usage limit stopped the agent: `resets`, when it is over in Claude
+// Code's words, and `resumes`, whether it then goes on by itself. Null when
+// anything came after the notice.
+export const limitIn = (lines, status) => {
+  const start = status === 'working' ? null : inputStart(lines);
+  if (start === null) return null;
+  const turn = turnOf(blocksOf(lines.slice(0, start)));
+  const at = turn.findLastIndex(({ text }) => LIMIT.test(text));
+  if (at === -1) return null;
+  const after = turn.slice(at + 1).map(({ text }) => text);
+  if (after.some((text) => MESSAGE.test(text) || IS_RESET.test(text))) {
+    return null;
+  }
+  const last = after.findLast((text) => GOES_ON.test(text)) ?? '';
+  return {
+    resets: LIMIT.exec(turn[at].text).groups.resets,
+    resumes: RESUMES.test(last),
+  };
 };
 
 export const summaryOf = (lines, status) => {

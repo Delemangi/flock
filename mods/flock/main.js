@@ -34,6 +34,7 @@ import { agentRow } from './agent-row.js';
 import { withAlpha } from './color.js';
 import { chips, toggleStatus } from './filters.js';
 import { columnOf } from './layout.js';
+import { limitNote } from './limit.js';
 import {
   FOLD_KEY,
   forgetViewMenu,
@@ -485,6 +486,13 @@ export default class Flock extends View {
     if (target) this.jumpTo(target);
   }
 
+  // What a row says of the usage limit that stopped its agent, if one did.
+  limitOf({ agent, since }, now) {
+    const isStopped = agent.status !== 'working';
+    const limit = isStopped ? this.messages.limitOf(agent.address) : null;
+    return limitNote(limit, { now, since: since ?? now });
+  }
+
   // A finished helper without a pane turns idle once looked at, as Herdr does
   // for agents with one.
   lookAt(lone) {
@@ -622,7 +630,11 @@ export default class Flock extends View {
     this.branches = new Map(known.panes.map((p) => [p.pane, p.branch]));
     const result = arrange({
       aboutOf: (a) =>
-        [this.branches.get(a.pane), this.messages.of(a.address)?.text]
+        [
+          this.branches.get(a.pane),
+          this.messages.of(a.address)?.text,
+          this.messages.limitOf(a.address) && 'usage limit',
+        ]
           .filter(Boolean)
           .join(' '),
       agents: list,

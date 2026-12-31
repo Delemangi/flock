@@ -12,6 +12,10 @@ and keeps many agents on many machines easy to tell apart:
 - **Each row says what it's about**, on one line: the project, then the agent's
   title. Hover a row for the rest: its branch and the question it asks, its
   recap or its last message.
+- **Out of usage.** A Claude Code agent that a usage limit stopped says "limit
+  21:40" (or the day) in amber in place of its time, and "limit over" once you
+  can tell it to go on. Hover it to see whether it goes on by itself. The time
+  is the one on that machine's clock. Search "usage limit" to find them all.
 - **The ones you need, at hand.** Pinned agents stay on top in the same order,
   numbered, so a key can go to each (see [Keys](#keys)).
 - **Put away.** The archive button on a row (or its menu, or a key) takes the
