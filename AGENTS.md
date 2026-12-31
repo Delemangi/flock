@@ -15,6 +15,7 @@ Agents pane. Read `README.md` for its behavior.
   layouts first.
 - `main.js`: the view. The same mod draws its popups (`props.menu`: `view`,
   `row`, `group`) and, opened as a dialog from the palette, its setup dialog.
+- `filters.js`: the filter chips above the list.
 - `menus.js`: the popups, and the shared view settings (`flock.view`).
 - `widgets.js`: icons, status marks, counts and chips.
 

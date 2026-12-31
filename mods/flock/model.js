@@ -98,17 +98,19 @@ export const machineName = (key) => (key === '' ? LOCAL_NAME : key);
 // the separator after it ("✦ Working", "⠋ - Thinking"), Codex's "[ ! ] ", or
 // OpenCode's "OC | ".
 const PROGRAM_MARK = /^(?:\[ [!.] \]|OC \|) /u;
-const LEADING_MARKS = /^[^\p{Letter}\p{Number}[("'~/.\\]+/u;
+const LEADING_MARKS = /^[^\p{Letter}\p{Number}[("'@~/.\\]+/u;
 export const cleanTitle = (title = '') =>
   String(title).replace(PROGRAM_MARK, '').replace(LEADING_MARKS, '').trim();
 
 const AUTO_TAB = /^\d+$/u;
 const PATH = /^(?:[~/]|[A-Za-z]:\\)/u;
+// A shell's "me@host: ~/code", or an account's bare "me@example.com".
+const AT_HOST = /^[^\s@]+@[^\s/:@~]+(?::?\s*(?:[/~]|[a-z]:\\)|:?$)/iu;
 
 // Whether a title says something about the work, not only which program or
 // folder it is.
 const tellingTitle = (title, agent) => {
-  if (!title || PATH.test(title) || title.includes('@')) return false;
+  if (!title || PATH.test(title) || AT_HOST.test(title)) return false;
   const lower = title.toLowerCase();
   const program = agent.program ?? {};
   return (
@@ -659,6 +661,8 @@ const machineList = (agents, offline) => {
 // Herdr can't reach:
 //   pinned: the pinned rows, first; groups: the rest, grouped;
 //   order: every shown agent's address in drawn order, for agent.next;
+//   picks: what a search's arrow keys go through, in drawn order: the shown
+//   agents and, under them, the helpers with a pane that match too;
 //   needing: every address that needs the person, in the order drawn without
 //   filters; counts / machines: what the filter chips offer; hidden: rows
 //   filtered out.
@@ -695,13 +699,26 @@ export const arrange = ({
   const needing = new Set(
     [...every.pinned, ...flatRows(every.groups)].flatMap((row) => row.needing),
   );
+  const drawn = [...pinned, ...flatRows(groups)];
+  const matching = new Set(
+    all
+      .filter((row) => passes(row, view, query))
+      .map((row) => row.agent.address),
+  );
+  const picks = drawn.flatMap((row) => [
+    row.agent.address,
+    ...row.helpers
+      .map((h) => h.terminal.address)
+      .filter((address) => matching.has(address)),
+  ]);
   return {
     counts: countStatuses(rows),
     groups,
     hidden: rows.filter((row) => !kept.includes(row)).length,
     machines: machineList(agents, offline),
     needing: [...needing],
-    order: [...pinned, ...flatRows(groups)].map((row) => row.agent.address),
+    order: drawn.map((row) => row.agent.address),
+    picks: [...new Set(picks)],
     pinned,
     total: rows.length,
     view,

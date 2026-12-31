@@ -18,12 +18,12 @@ and keeps many agents on many machines easy to tell apart:
   idle), then by the latest change; or by last change, name or space order.
   The heading says how many agents need you; click it, or run "Go to the next
   agent that needs you" from the palette, to cycle through them, also those a
-  filter hides.
+  filter hides. The list scrolls to the one you go to.
 - **Filters.** Chips for each status and each machine hide or show their rows.
   The search box looks through every agent, hidden by a chip or not, and
   matches every word against the row's name, space, tab, title, program,
-  machine and status. A search also shows matches in folded groups and
-  collapsed idle agents; ↑ and ↓ pick one, Enter goes to it and puts the box
+  machine and status. A search also shows matches in folded groups,
+  collapsed idle agents and folded helpers; ↑ and ↓ pick one and scroll to it, Enter goes to it and puts the box
   away, and so does Escape without going anywhere. The chips never hide the
   agent you're on or pinned agents. On a folded sidebar, a search unfolds it
   until you're done.

@@ -22,6 +22,7 @@ const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
 
 const counter = { seq: 0 };
+const CLAUDE = 'Claude Code';
 const agent = (address, fields = {}) => {
   counter.seq += 1;
   const slash = address.indexOf('/');
@@ -33,7 +34,7 @@ const agent = (address, fields = {}) => {
     pane: `p-${address}`,
     pane_name: null,
     pinned: false,
-    program: { icon: null, key: 'claude', name: 'Claude Code', tint: false },
+    program: { icon: null, key: 'claude', name: CLAUDE, tint: false },
     seq: counter.seq,
     since: NOW - 60_000,
     space: `${prefix}sp1`,
@@ -109,11 +110,19 @@ describe('rows', () => {
     assert.equal(agentName(agent('t1', { pane_name: 'API' })), 'API');
     assert.equal(agentName(agent('t1', { tab_name: 'deploy' })), 'deploy');
     assert.equal(agentName(agent('t1')), 'Fix the login form');
-    assert.equal(
-      agentName(agent('t1', { title: '~/code/web' })),
-      'Claude Code',
-    );
-    assert.equal(agentName(agent('t1', { title: 'claude' })), 'Claude Code');
+    assert.equal(agentName(agent('t1', { title: '~/code/web' })), CLAUDE);
+    assert.equal(agentName(agent('t1', { title: 'claude' })), CLAUDE);
+    for (const title of ['Bump @types/node to 24', '@types/node: bump it']) {
+      assert.equal(agentName(agent('t1', { title })), title);
+    }
+    for (const title of [
+      'me@host: ~/code',
+      'me@host:/srv',
+      'me@a.com',
+      String.raw`me@PC C:\src`,
+    ]) {
+      assert.equal(agentName(agent('t1', { title })), CLAUDE);
+    }
   });
 
   test('a search matches every word anywhere in the row', () => {
@@ -287,7 +296,7 @@ describe('arrange', () => {
           .groups,
       ),
       [
-        ['Claude Code', ['t1']],
+        [CLAUDE, ['t1']],
         ['Codex', ['t2']],
       ],
     );
@@ -458,8 +467,10 @@ describe('arrange: finding an agent', () => {
     assert.deepEqual(find('tests', true).order, ['h1']);
     assert.equal(find('tests', true).total, 1);
     assert.equal(find('tests', true).hidden, 1);
-    // Under its agent already.
+    // Under its agent already, where the arrow keys reach it.
     assert.deepEqual(find('claude', true).order, ['t1']);
+    assert.deepEqual(find('claude', true).picks, ['t1', 'h1']);
+    assert.deepEqual(find('login', true).picks, ['t1']);
     assert.deepEqual(find('', false).order, ['t1']);
   });
 
