@@ -20,6 +20,8 @@ Agents pane. Read `README.md` for its behavior.
 - `agent-row.js`: an agent's row.
 - `main.js`: the view. The same mod draws its popups (`props.menu`: `view`,
   `row`, `group`) and, opened as a dialog from the palette, its setup dialog.
+- `search.js`: the search box, and unfolding a narrow sidebar for it.
+- `setup.js`: the setup dialog.
 - `filters.js`: the filter chips above the list.
 - `menus.js`: the popups, and the shared view settings (`flock.view`).
 - `widgets.js`: icons, status marks, counts and chips.
@@ -64,5 +66,7 @@ npm run validate             # syntax check, ESLint, Prettier on Markdown, tests
 herdr-app check mods/flock   # loads the mod in Herdr
 ```
 
-`herdr-app check` does not render the view, so verify UI changes in Herdr
-(`herdr-app shot` saves the window).
+`test/screen.test.js` draws the real view with a stand-in for Herdr
+(`test/screen/`) and clicks through it: add a test there for a bug in what the
+pane shows or does. Neither it nor `herdr-app check` renders the view, so also
+verify UI changes in Herdr (`herdr-app shot` saves the window).

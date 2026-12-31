@@ -1,0 +1,317 @@
+// Draws the real view with a stand-in for Herdr (screen/) and uses it as a
+// person would.
+import assert from 'node:assert/strict';
+import { beforeEach, describe, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+
+import { herdr, reset } from './screen/herdr.js';
+import {
+  clearStorage,
+  click,
+  find,
+  later,
+  open,
+  rowsOf,
+  textOf,
+} from './screen/load.js';
+
+const MINUTE = 60_000;
+// One time for every agent, so none is newer than another by chance.
+const START = Date.now();
+const PINNED = 'g-pinned';
+const IN_PLACE = /Flock is in place/u;
+const NEEDING = /!/u;
+const ONE_NEEDING = /1 !/u;
+const NO_AGENTS = /No agents yet/u;
+
+const agent = (address, fields = {}) => ({
+  address,
+  app: 'claude-code',
+  focused: false,
+  pane: `p-${address}`,
+  pane_name: null,
+  pinned: false,
+  program: { key: 'claude', name: 'Claude Code' },
+  seq: 0,
+  since: START - 1_000,
+  space: 's1',
+  space_name: 'proj',
+  status: 'idle',
+  tab: `t-${address}`,
+  tab_index: 1,
+  tab_name: '1',
+  title: `Task ${address}`,
+  ...fields,
+});
+
+// A helper running in a plain terminal, with no pane of its own.
+const withLoneHelper = (status) => {
+  herdr.spaces = [
+    { id: 's1', name: 'proj', tabs: [{ id: 'tsh', index: 9, name: '9' }] },
+  ];
+  herdr.panes = [{ pane: 'p-sh', tab: 'tsh', terminal: 'sh' }];
+  herdr.terminals = [
+    { address: 'sh', state: 'live' },
+    {
+      address: 'job',
+      name: 'job',
+      parent: 'sh',
+      state: 'live',
+      status,
+      status_ms: Date.now() - 120 * MINUTE,
+    },
+  ];
+};
+
+const foldEvery = (isOpen) => {
+  herdr.shared['flock.fold'] = { at: Date.now() + 1, open: isOpen };
+};
+const foldsStored = () => JSON.parse(localStorage.getItem('folded') ?? '[]');
+const typeFix = (view) => {
+  view.search.input.text = 'fix';
+  view.search.input.send('change', later);
+};
+// Lets what the mod started finish.
+const settled = () => setImmediate();
+const command = async (name) => {
+  herdr.waiting.shift()(name);
+  await settled();
+};
+
+const MAC = 'machine:mac';
+const BOX = 'machine:box';
+const openBoth = () => {
+  herdr.agents = [agent('a'), agent('mac/b'), agent('box/c')];
+  const panes = [open(), open()];
+  for (const pane of panes) pane.render();
+  return panes;
+};
+const openSearch = () => {
+  herdr.agents = [
+    agent('a', { title: 'Fix the login' }),
+    agent('b', { title: 'Write the notes' }),
+    agent('c', { title: 'Fix the notes' }),
+  ];
+  const view = open();
+  click(view.render(), 'flock-search');
+  return view;
+};
+const press = (view, keystroke) =>
+  find(view.render(), 'flock-search-box').calls.get('on_key_down')(
+    { keystroke },
+    later,
+  );
+const openPopup = (props) => {
+  herdr.props = { overlay: 'o1', ...props };
+  return open();
+};
+
+beforeEach(() => {
+  reset();
+  clearStorage();
+});
+
+describe('the list', () => {
+  test('says so when there are no agents', () => {
+    assert.match(textOf(open().render()), NO_AGENTS);
+  });
+
+  test('a folded Pinned still says that an agent needs the person', () => {
+    herdr.agents = [
+      agent('a', { pinned: true, status: 'blocked' }),
+      agent('b', { pinned: true }),
+      agent('c'),
+    ];
+    const view = open();
+    assert.doesNotMatch(textOf(find(view.render(), PINNED)), NEEDING);
+    click(view.render(), PINNED);
+    const drawn = view.render();
+    assert.equal(find(drawn, 'a-a'), null);
+    assert.match(textOf(find(drawn, PINNED)), ONE_NEEDING);
+  });
+
+  test('clicking a finished helper without a pane leaves it in place', () => {
+    herdr.agents = [
+      agent('x', { since: START - 10 * MINUTE }),
+      agent('y', { since: START - 30 * MINUTE }),
+    ];
+    withLoneHelper('done');
+    const view = open();
+    const before = rowsOf(view);
+    assert.ok(before.includes('a-job'));
+    click(view.render(), 'a-job');
+    assert.deepEqual(herdr.ran.at(-1), ['terminal.peek', { terminal: 'job' }]);
+    herdr.focused = { pane: null, tab: 'tsh', terminal: 'job' };
+    assert.deepEqual(rowsOf(view), before);
+    assert.deepEqual(view.result.finished, []);
+    // Nor is it collapsed as long idle once the person goes on.
+    herdr.focused = { pane: 'p-x', tab: 't-x', terminal: 'x' };
+    assert.deepEqual(rowsOf(view).toSorted(), before.toSorted());
+  });
+
+  test('the heading counts agents, not the rows a helper lifted', () => {
+    herdr.agents = [
+      agent('par'),
+      agent('kid', { pinned: true, status: 'blocked' }),
+    ];
+    herdr.terminals = [
+      { address: 'par', state: 'live', status: 'idle' },
+      { address: 'kid', parent: 'par', state: 'live', status: 'blocked' },
+    ];
+    const heading = find(open().render(), 'flock-needing');
+    assert.equal(textOf(heading), '1 needs you');
+  });
+
+  test('clicking an agent goes to it and moves no row', () => {
+    herdr.agents = [agent('a', { status: 'done' }), agent('b'), agent('c')];
+    const view = open();
+    const before = rowsOf(view);
+    click(view.render(), 'a-c');
+    assert.deepEqual(herdr.ran, [['agent.focus', { terminal: 'c' }]]);
+    herdr.focused = { pane: 'p-c', tab: 't-c', terminal: 'c' };
+    herdr.agents[2].focused = true;
+    assert.deepEqual(rowsOf(view), before);
+  });
+
+  test('a sidebar folded to its rail draws a row per agent', () => {
+    herdr.agents = [agent('a'), agent('b')];
+    const view = open();
+    view.width = 60;
+    assert.deepEqual(rowsOf(view), ['r-a', 'r-b']);
+  });
+});
+
+describe('two panes', () => {
+  test("keep each other's saved folds", () => {
+    const [one, two] = openBoth();
+    click(one.render(), `g-${MAC}`);
+    click(two.render(), `g-${BOX}`);
+    assert.deepEqual(foldsStored().toSorted(), [BOX, MAC]);
+  });
+
+  test('unfolding every group opens those the other one folded', () => {
+    const [one, two] = openBoth();
+    click(one.render(), `g-${MAC}`);
+    foldEvery(true);
+    two.render();
+    assert.deepEqual(foldsStored(), []);
+  });
+});
+
+describe('the search', () => {
+  test('shows the matches, and Enter goes to the highlighted one', () => {
+    const view = openSearch();
+    assert.equal(view.search.input.focused, true);
+    typeFix(view);
+    const rows = rowsOf(view);
+    assert.deepEqual(
+      ['a-a', 'a-b', 'a-c'].filter((id) => rows.includes(id)),
+      ['a-a', 'a-c'],
+    );
+    press(view, 'down');
+    view.render();
+    view.search.input.send('submit', later);
+    assert.deepEqual(herdr.ran, [['agent.focus', { terminal: 'c' }]]);
+    assert.equal(find(view.render(), 'flock-clear'), null);
+    assert.ok(rowsOf(view).includes('a-b'));
+  });
+
+  test('keeps the highlight on its agent while matches come and go', () => {
+    const view = openSearch();
+    typeFix(view);
+    press(view, 'down');
+    herdr.agents = [
+      ...herdr.agents.filter(({ address }) => address !== 'a'),
+      agent('d', { title: 'Fix the docs' }),
+    ];
+    view.render();
+    assert.equal(view.result.picks.length, 2);
+    assert.equal(view.search.picked(), 'c');
+  });
+
+  test('scrolls to the highlight once, when it moves', () => {
+    const view = openSearch();
+    typeFix(view);
+    press(view, 'down');
+    view.render();
+    assert.equal(view.scroll.at, rowsOf(view).indexOf('a-c'));
+    view.scroll.at = null;
+    view.render();
+    assert.equal(view.scroll.at, null);
+  });
+
+  test('goes away on Escape', () => {
+    const view = openSearch();
+    typeFix(view);
+    press(view, 'escape');
+    assert.equal(find(view.render(), 'flock-clear'), null);
+    assert.equal(view.search.input.text, '');
+  });
+
+  test('unfolds a folded sidebar, and folds it back', async () => {
+    herdr.layout = {
+      children: [
+        {
+          content: { mod: 'flock' },
+          id: 'side',
+          size: { px: 56 },
+          type: 'block',
+        },
+        { content: 'terminal', id: 'main', type: 'block' },
+      ],
+      type: 'row',
+    };
+    const view = open();
+    view.width = 56;
+    await command('flock.search');
+    assert.deepEqual(herdr.ran, [['layout.resize', { id: 'side', px: 268 }]]);
+    assert.equal(view.search.input.focused, false);
+    find(view.render(), 'flock').calls.get('on_size_change')(
+      { width: 268 },
+      later,
+    );
+    assert.equal(view.search.input.focused, true);
+    view.search.close();
+    assert.deepEqual(herdr.ran.at(-1), [
+      'layout.resize',
+      { id: 'side', px: 56 },
+    ]);
+  });
+});
+
+describe('the popups', () => {
+  test('the setup dialog puts Flock in and takes it out again', async () => {
+    const block = { content: { mod: 'agents' }, id: 'agents', type: 'block' };
+    herdr.layout = { children: [block], type: 'column' };
+    herdr.shared.layout = 'mine';
+    const view = openPopup({});
+    click(view.render(), 'flock-act');
+    await settled();
+    assert.equal(herdr.layout.children[0].content.mod, 'flock');
+    assert.match(textOf(view.render()), IN_PLACE);
+    click(view.render(), 'flock-act');
+    await settled();
+    assert.deepEqual(herdr.layout.children[0], block);
+  });
+
+  test('the view menu changes the shared view', () => {
+    const view = openPopup({ menu: 'view' });
+    click(view.render(), 'group-none');
+    assert.equal(herdr.shared['flock.view'].group, 'none');
+  });
+
+  test("a row's menu pins its agent and closes", () => {
+    const view = openPopup({
+      address: 'a',
+      menu: 'row',
+      pane: 'p-a',
+      pinned: false,
+      tab: 't-a',
+    });
+    click(view.render(), 'pin');
+    assert.deepEqual(herdr.ran, [
+      ['terminal.pin', { pinned: true, terminal: 'a' }],
+    ]);
+    assert.deepEqual(herdr.closed, ['o1']);
+  });
+});
