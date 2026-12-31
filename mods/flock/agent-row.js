@@ -151,6 +151,7 @@ export const agentRow = (flock, ctx, row, depth) => {
   const pic = programIcon(agent.program, 15, t.foreground);
   const said = flock.messages.of(agent.address);
   const branch = flock.branchOf(agent);
+  const limit = flock.limitOf(row, now);
   const number = ctx.query ? 0 : ctx.numbers.indexOf(agent.address) + 1;
   const line = hFlex()
     .h(28)
@@ -171,7 +172,10 @@ export const agentRow = (flock, ctx, row, depth) => {
     .when(!isHovered && number > 0 && number <= MOST_KEYS, (el) =>
       el.child(badge(t, number)),
     )
-    .when(!isHovered && row.since !== null, (el) =>
+    .when(!isHovered && limit !== null, (el) =>
+      el.child(note(t, limit.short).text_color(t.ansi3)),
+    )
+    .when(!isHovered && limit === null && row.since !== null, (el) =>
       el.child(note(t, ago(now - row.since))),
     )
     .child(statusMark(t, mark));
@@ -192,7 +196,7 @@ export const agentRow = (flock, ctx, row, depth) => {
       else if (flock.hovered === agent.address) flock.hovered = null;
       later.notify();
     })
-    .tooltip(rowTip(ctx, row, { branch, mark, said: said?.text }))
+    .tooltip(rowTip(ctx, row, { branch, limit, mark, said: said?.text }))
     .on_click(() => goTo(agent.address))
     .on_mouse_down('right', () =>
       openMenu({

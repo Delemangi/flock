@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { createMessages } from '../mods/flock/messages.js';
-import { linesOf, summaryOf } from '../mods/flock/summary.js';
+import { limitIn, linesOf, summaryOf } from '../mods/flock/summary.js';
 
 const RULE = '─'.repeat(60);
 const INPUT = [
@@ -427,5 +427,103 @@ describe('screens that could mislead', () => {
       textOf(['● It is live.', '', RULE, ...typed, RULE, ...menu]),
       'It is live.',
     );
+  });
+});
+
+describe('a usage limit that stopped the agent', () => {
+  const BEFORE = [
+    '❯ Fix the login',
+    '',
+    '● I will run the tests next.',
+    '',
+    '  Ran 1 shell command',
+  ];
+  const HIT =
+    "  ⎿  You've hit your 5-hour limit · resets 9:40pm (Europe/Skopje)";
+  const WAITS =
+    '∷ Usage limit reached · set to continue automatically at 9:40pm';
+  const limitOn = (...lines) =>
+    limitIn([...BEFORE, ...lines, '', ...INPUT], 'idle');
+
+  test('is read, and whether it goes on by itself', () => {
+    assert.deepEqual(limitOn(HIT), { resets: '9:40pm', resumes: false });
+    assert.deepEqual(limitOn(HIT, '', WAITS), {
+      resets: '9:40pm',
+      resumes: true,
+    });
+    const cancelled =
+      '∷ Automatic continue cancelled · /rate-limit-options to wait again';
+    assert.equal(limitOn(HIT, '', WAITS, '', cancelled).resumes, false);
+  });
+
+  test('is read where a narrow screen breaks it', () => {
+    const lines = [
+      "  ⎿  You've hit your weekly limit · resets Jan",
+      '     1, 2027, 8pm (Europe/Skopje)',
+      '',
+      '✻ Churned for 13s',
+    ];
+    assert.deepEqual(limitOn(...lines), {
+      resets: 'Jan 1, 2027, 8pm',
+      resumes: false,
+    });
+    const waits = [
+      "  ⎿  You've hit your 5-hour limit · resets",
+      '     9:40pm (Europe/Skopje)',
+      '',
+      '∷ Usage limit reached · set to continue',
+      '  automatically at 9:40pm',
+    ];
+    assert.deepEqual(limitOn(...waits), { resets: '9:40pm', resumes: true });
+  });
+
+  test('stays through commands, and a break before a dot', () => {
+    const waits = { resets: '9:40pm', resumes: true };
+    const menu = ['', '❯ /rate-limit-options', '', WAITS];
+    assert.deepEqual(limitOn(HIT, ...menu), waits);
+    assert.equal(limitOn(HIT, '', '❯ /usage').resets, '9:40pm');
+    assert.equal(limitOn(HIT, '', '❯ /review', '', '● On it.'), null);
+    const broken = [
+      "  ⎿  You've hit your 5-hour limit",
+      '     · resets 9:40pm (Europe/Skopje)',
+      '',
+      '∷ Usage limit reached',
+      '  · set to continue automatically at 9:40pm',
+    ];
+    assert.deepEqual(limitOn(...broken), waits);
+  });
+
+  test('is over once anything follows, and none when only spoken of', () => {
+    assert.equal(limitOn(HIT, '', '● All green.'), null);
+    assert.equal(limitOn(HIT, '', '❯ go on', '', '● All green.'), null);
+    assert.equal(
+      limitOn(HIT, '', '∷ Usage limit reset · Continuing automatically'),
+      null,
+    );
+    assert.equal(
+      limitOn('', "● You've hit your 5-hour limit · resets 9:40pm"),
+      null,
+    );
+    assert.equal(limitIn([...BEFORE, HIT, '', ...INPUT], 'working'), null);
+  });
+
+  test('is kept with what the agent last said, until it is gone', () => {
+    let lines = [...BEFORE, HIT, '', ...INPUT];
+    const messages = createMessages((_address, from, count) => ({
+      rows: lines
+        .slice(from, from + count)
+        .map((text) => ({ cells: [{ text }], wrapped: false })),
+      total: lines.length,
+    }));
+    messages.want([{ address: 't1', status: 'done' }], 0);
+    assert.equal(messages.limitOf('t1'), null);
+    assert.equal(messages.tick(0), true);
+    assert.equal(messages.limitOf('t1').resets, '9:40pm');
+    assert.equal(messages.of('t1').text, 'I will run the tests next.');
+    const HOUR = 3_600_000;
+    messages.tick(HOUR);
+    lines = INPUT;
+    messages.tick(2 * HOUR);
+    assert.equal(messages.limitOf('t1'), null);
   });
 });

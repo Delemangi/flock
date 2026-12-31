@@ -12,6 +12,10 @@ and keeps many agents on many machines easy to tell apart:
 - **Each row says what it's about**, on one line: the project, then the agent's
   title. Hover a row for the rest: its branch and the question it asks, its
   recap or its last message.
+- **Out of usage.** A Claude Code agent that a usage limit stopped says "limit
+  21:40" (or the day) in amber in place of its time, and "limit over" once you
+  can tell it to go on. Hover it to see whether it goes on by itself. The time
+  is the one on that machine's clock. Search "usage limit" to find them all.
 - **The ones you need, at hand.** Pinned agents stay on top in the same order,
   numbered, so a key can go to each (see [Keys](#keys)).
 - **Put away.** The archive button on a row (or its menu, or a key) takes the
@@ -138,7 +142,7 @@ comes from Herdr, or, for older cores on other machines that don't report it,
 from when Flock saw its state change. It sets the order Herdr's next and
 previous agent keys follow to the order it draws. What an agent last said comes
 from the text on its screen, read again every half minute while it works, then every two minutes until a
-quarter of an hour after it stops, and kept only in memory. Flock sends nothing anywhere and
+quarter of an hour after it stops (longer while it says that a limit stopped it), and kept only in memory. Flock sends nothing anywhere and
 starts no processes.
 
 ## Development
