@@ -156,7 +156,8 @@ npm test          # the tests only
 ```
 
 - `mods/flock/`: the mod, as installed. No runtime dependencies.
-- `test/`: Node tests for the grouping, filters and layout changes.
+- `test/`: Node tests for the grouping, filters and layout changes, and for the
+  pane as drawn, with a stand-in for Herdr (`screen/`).
 - `scripts/`: the syntax check (`check.js`) and the installer (`install.js`).
 - `AGENTS.md`: runtime limits and rules for coding agents.
 

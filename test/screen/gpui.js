@@ -21,12 +21,13 @@ const element = (kind, source = null) => {
           case 'when':
             if (first) second(proxy);
             break;
-          default: {
+          default:
             // Its style is built too, so a mistake in one shows.
             if (STYLED.has(key)) first(element('style'));
-            const name = key === 'on_mouse_down' ? `${key}:${first}` : key;
-            target.calls.set(name, name === key ? first : second);
-          }
+            // A mouse button's listeners go by the button too.
+            if (typeof second === 'function') {
+              target.calls.set(`${key}:${first}`, second);
+            } else target.calls.set(key, first);
         }
         return proxy;
       };

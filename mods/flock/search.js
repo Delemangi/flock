@@ -48,7 +48,7 @@ export class Search {
 
   box(t) {
     return hFlex()
-      .id('flock-search')
+      .id('flock-search-box')
       .flex_none()
       .on_key_down((event, later) => this.key(event, later))
       .mx(10)

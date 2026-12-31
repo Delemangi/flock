@@ -16,6 +16,8 @@ import {
 } from './screen/load.js';
 
 const MINUTE = 60_000;
+// One time for every agent, so none is newer than another by chance.
+const START = Date.now();
 const PINNED = 'g-pinned';
 const IN_PLACE = /Flock is in place/u;
 const NEEDING = /!/u;
@@ -31,7 +33,7 @@ const agent = (address, fields = {}) => ({
   pinned: false,
   program: { key: 'claude', name: 'Claude Code' },
   seq: 0,
-  since: Date.now() - 1_000,
+  since: START - 1_000,
   space: 's1',
   space_name: 'proj',
   status: 'idle',
@@ -95,7 +97,10 @@ const openSearch = () => {
   return view;
 };
 const press = (view, keystroke) =>
-  find(view.render(), 'flock-clear') && view.search.key({ keystroke }, later);
+  find(view.render(), 'flock-search-box').calls.get('on_key_down')(
+    { keystroke },
+    later,
+  );
 const openPopup = (props) => {
   herdr.props = { overlay: 'o1', ...props };
   return open();
@@ -127,8 +132,8 @@ describe('the list', () => {
 
   test('clicking a finished helper without a pane leaves it in place', () => {
     herdr.agents = [
-      agent('x', { since: Date.now() - 10 * MINUTE }),
-      agent('y', { since: Date.now() - 30 * MINUTE }),
+      agent('x', { since: START - 10 * MINUTE }),
+      agent('y', { since: START - 30 * MINUTE }),
     ];
     withLoneHelper('done');
     const view = open();
@@ -215,8 +220,12 @@ describe('the search', () => {
     const view = openSearch();
     typeFix(view);
     press(view, 'down');
-    herdr.agents = herdr.agents.filter(({ address }) => address !== 'a');
+    herdr.agents = [
+      ...herdr.agents.filter(({ address }) => address !== 'a'),
+      agent('d', { title: 'Fix the docs' }),
+    ];
     view.render();
+    assert.equal(view.result.picks.length, 2);
     assert.equal(view.search.picked(), 'c');
   });
 

@@ -11,6 +11,7 @@ export const reset = () => {
     layouts: [],
     machines: [],
     opened: [],
+    order: [],
     panes: [],
     props: {},
     ran: [],
