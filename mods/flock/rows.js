@@ -96,6 +96,7 @@ export const railRows = (ctx, result) => {
             .child(String(i + 1)),
       )
       .child(statusMark(t, rowStatus(row)));
+    ctx.drawn.set(agent.address, drawn);
     return starts.has(row) ? [railLine(t), drawn] : [drawn];
   });
 };
@@ -104,8 +105,9 @@ export const helperRow = (ctx, helper, depth) => {
   const { t } = ctx;
   const terminal = helper.terminal;
   const on = focused()?.terminal === terminal.address;
+  const picked = ctx.picked === terminal.address;
   const pic = programIcon(terminal.program, 13, t.foreground);
-  return hFlex()
+  const drawn = hFlex()
     .id(`h-${terminal.address}`)
     .flex_none()
     .h(24)
@@ -115,6 +117,7 @@ export const helperRow = (ctx, helper, depth) => {
     .rounded(7)
     .text_size(12)
     .when(on, (el) => el.bg(t.raised))
+    .when(picked && !on, (el) => el.bg(t.hover))
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
     .on_click(() => goTo(terminal.address))
@@ -149,4 +152,9 @@ export const helperRow = (ctx, helper, depth) => {
         ),
     )
     .child(statusMark(t, helper.status));
+  // One with a row of its own is found there.
+  if (!ctx.drawn.has(terminal.address)) {
+    ctx.drawn.set(terminal.address, drawn);
+  }
+  return drawn;
 };

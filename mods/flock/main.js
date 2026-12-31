@@ -2,7 +2,13 @@
 // or status), with filters, search, tucked-away idle agents and a menu per
 // row. The same mod draws its popups (`props.menu`) and its setup dialog
 // (opened from the palette).
-import { h_flex as hFlex, Input, InputState, v_flex as vFlex } from 'gpui-base';
+import {
+  h_flex as hFlex,
+  Input,
+  InputState,
+  ScrollHandle,
+  v_flex as vFlex,
+} from 'gpui-base';
 import { div, View } from 'gpui-kit';
 import {
   agents,
@@ -24,6 +30,7 @@ import {
 
 import { placement, useFlock, useHerdrAgents } from './actions.js';
 import { withAlpha } from './color.js';
+import { chips, toggleStatus } from './filters.js';
 import { columnOf } from './layout.js';
 import {
   FOLD_KEY,
@@ -47,13 +54,11 @@ import {
   markStatus,
   nextNeedingYou,
   shownHelpers,
-  STATUS_NAMES,
   STATUSES,
   TUCKS,
 } from './model.js';
 import { goTo, helperRow, railRows, rowTip } from './rows.js';
 import {
-  chip,
   countMarks,
   icon,
   iconButton,
@@ -77,6 +82,9 @@ const STALE_MS = 86_400_000;
 // whole, and the name has all it leaves.
 const NAME_SHARE = '75%';
 const SHORT_DETAIL = 6;
+// How long a row to scroll to may take to be drawn: going to an agent in a
+// folded group draws it once Herdr has moved there.
+const REVEAL_MS = 2_000;
 // The sidebar's width when a search unfolds it and Herdr has none saved.
 const SIDEBAR_PX = 268;
 
@@ -107,61 +115,6 @@ const toggle = (set, value) => {
 const tuckText = (tuck) =>
   tuck === '1d' ? 'idle for over a day' : 'idle for over an hour';
 
-const toggleMachine = (machine) => {
-  const hidden = view().hiddenMachines;
-  setView({
-    hiddenMachines: hidden.includes(machine)
-      ? hidden.filter((m) => m !== machine)
-      : [...hidden, machine],
-  });
-};
-
-const toggleStatus = (status) => {
-  const hidden = view().hiddenStatuses;
-  setView({
-    hiddenStatuses: hidden.includes(status)
-      ? hidden.filter((s) => s !== status)
-      : [...hidden, status],
-  });
-};
-
-// The filter chips: one per status, and one per machine when there are
-// several. A struck-through chip hides its rows.
-const chips = (t, result) => {
-  const { counts, machines, view: v } = result;
-  const statusChips = STATUSES.filter(
-    (s) => counts[s] > 0 || v.hiddenStatuses.includes(s),
-  ).map((status) =>
-    chip(t, {
-      color: t[status] ?? null,
-      id: `chip-${status}`,
-      label: `${STATUS_NAMES[status]} ${counts[status]}`,
-      name: STATUS_NAMES[status].toLowerCase(),
-      on: !v.hiddenStatuses.includes(status),
-      onClick: () => toggleStatus(status),
-    }),
-  );
-  const machineChips =
-    machines.length > 1
-      ? machines.map((m) =>
-          chip(t, {
-            id: `chip-m-${m.key || 'local'}`,
-            label: m.count > 0 ? `${m.label} ${m.count}` : m.label,
-            name: m.label,
-            on: !v.hiddenMachines.includes(m.key),
-            onClick: () => toggleMachine(m.key),
-          }),
-        )
-      : [];
-  return hFlex()
-    .flex_none()
-    .flex_wrap()
-    .px(10)
-    .pb(6)
-    .gap(4)
-    .children([...statusChips, ...machineChips]);
-};
-
 // A machine group's icon: a monitor for this computer, a server for others.
 const machineIconOf = (node) => {
   if (node.kind !== 'machine') return null;
@@ -177,10 +130,10 @@ export default class Flock extends View {
     const stale = idle && row.since !== null && now - row.since > STALE_MS;
     // A helper without a pane can't be pinned.
     const canPin = this.hovered === agent.address && Boolean(agent.pane);
-    const picked = Boolean(this.query) && this.picked() === agent.address;
+    const picked = ctx.picked === agent.address;
     const pic = programIcon(agent.program, 15, t.foreground);
     const isShort = String(row.detail ?? '').length <= SHORT_DETAIL;
-    return hFlex()
+    const drawn = hFlex()
       .id(`a-${agent.address}`)
       .flex_none()
       .h(28)
@@ -257,6 +210,8 @@ export default class Flock extends View {
         ),
       )
       .child(statusMark(t, mark));
+    ctx.drawn.set(agent.address, drawn);
+    return drawn;
   }
 
   // An agent's row, then its helpers; folded, only the one you're on.
@@ -278,13 +233,17 @@ export default class Flock extends View {
       return;
     }
     this.foldAt = request.at;
-    const ids = [
-      'pinned',
-      ...result.groups.flatMap((g) => [
-        g.id,
-        ...(g.children ?? []).map((c) => c.id),
-      ]),
-    ];
+    // Unfolding also takes the groups not drawn now (all idle, or filtered
+    // out); helpers ("h:") have folds of their own.
+    const ids = request.open
+      ? [...this.folded].filter((id) => !id.startsWith('h:'))
+      : [
+          'pinned',
+          ...result.groups.flatMap((g) => [
+            g.id,
+            ...(g.children ?? []).map((c) => c.id),
+          ]),
+        ];
     for (const id of ids) {
       if (request.open) this.folded.delete(id);
       else this.folded.add(id);
@@ -425,7 +384,7 @@ export default class Flock extends View {
   // helper's color.
   helperFold(t, row) {
     const key = `h:${row.agent.address}`;
-    const open = !this.folded.has(key);
+    const open = !this.isFolded(key);
     const top = STATUSES.find((s) => row.helpers.some((h) => h.status === s));
     return hFlex()
       .id(`fold-${row.agent.address}`)
@@ -442,6 +401,8 @@ export default class Flock extends View {
       .tooltip(open ? 'Fold helpers' : 'Show helpers')
       .on_click((_event, later) => {
         later.stop_propagation();
+        // As with a group's header.
+        if (this.query) return;
         toggle(this.folded, key);
         saveSet('folded', this.folded);
         later.notify();
@@ -450,10 +411,11 @@ export default class Flock extends View {
       .when(!open, (el) => el.child(String(row.helpers.length)));
   }
 
+  // A search shows folded ones too, as it may be one of them that matches.
   helpersOf(row) {
     return shownHelpers(row, {
       folded:
-        this.result.view.helpers && this.folded.has(`h:${row.agent.address}`),
+        this.result.view.helpers && this.isFolded(`h:${row.agent.address}`),
       on: focused()?.terminal ?? null,
     });
   }
@@ -507,10 +469,15 @@ export default class Flock extends View {
     this.jump = null;
     this.width = null;
     this.lastOrder = '';
+    this.scroll = ScrollHandle.new();
+    // The agent or helper to scroll to once it is drawn (reveal).
+    this.wanted = null;
+    this.revealPicked = false;
     this.input = InputState.new({ placeholder: 'Filter agents' });
     this.input.on('change', (_event, later) => {
       this.query = this.input.value().trim();
       this.pick = 0;
+      this.revealPicked = Boolean(this.query);
       later.notify();
     });
     this.input.on('submit', (_event, later) => {
@@ -519,6 +486,7 @@ export default class Flock extends View {
       const picked = this.picked();
       if (!picked) return;
       this.closeSearch();
+      this.reveal(picked);
       goTo(picked);
       later.notify();
     });
@@ -564,6 +532,7 @@ export default class Flock extends View {
     const target = nextNeedingYou(this.result, current);
     if (!target) return;
     this.jump = { from: at, to: target };
+    this.reveal(target);
     goTo(target);
   }
 
@@ -603,8 +572,8 @@ export default class Flock extends View {
 
   // The highlighted search result: the arrow keys move it, Enter goes to it.
   picked() {
-    const order = this.result?.order ?? [];
-    return order[Math.min(this.pick, order.length - 1)] ?? null;
+    const picks = this.result?.picks ?? [];
+    return picks[Math.min(this.pick, picks.length - 1)] ?? null;
   }
 
   pinButton(t, agent) {
@@ -668,7 +637,16 @@ export default class Flock extends View {
     }
     seeWindow();
     const narrow = this.isNarrow();
-    const ctx = { now, t, view: result.view };
+    const ctx = {
+      // Each agent's and helper's row, by address (scrollTo).
+      drawn: new Map(),
+      now,
+      picked: this.query ? this.picked() : null,
+      t,
+      view: result.view,
+    };
+    const drawnRows = narrow ? railRows(ctx, result) : this.rows(ctx, result);
+    this.scrollTo(ctx, drawnRows);
 
     return vFlex()
       .id('flock')
@@ -693,9 +671,15 @@ export default class Flock extends View {
           .min_h(0)
           .px(narrow ? 0 : 6)
           .pb(6)
+          .track_scroll(this.scroll)
           .overflow_y_scrollbar()
-          .children(narrow ? railRows(ctx, result) : this.rows(ctx, result)),
+          .children(drawnRows),
       );
+  }
+
+  // Scrolls to an agent's or helper's row, once it is drawn.
+  reveal(address) {
+    this.wanted = { address, until: Date.now() + REVEAL_MS };
   }
 
   rows(ctx, result) {
@@ -735,6 +719,19 @@ export default class Flock extends View {
       );
     }
     return out;
+  }
+
+  // Scrolls to the highlighted match when it moved, or to the row asked for
+  // (reveal). The first row takes the header above it along.
+  scrollTo(ctx, drawn) {
+    const address = this.revealPicked ? ctx.picked : this.wanted?.address;
+    this.revealPicked = false;
+    if (this.wanted && ctx.now > this.wanted.until) this.wanted = null;
+    const at = drawn.indexOf(ctx.drawn.get(address));
+    if (at === -1) return;
+    const first = ctx.drawn.values().next().value;
+    this.scroll.scroll_to_item(drawn[at] === first ? 0 : at);
+    if (this.wanted?.address === address) this.wanted = null;
   }
 
   searchBox(t) {
@@ -780,7 +777,7 @@ export default class Flock extends View {
   // Up and Down move the highlight (shown only with something typed, when
   // every match is drawn), Escape puts the search box away.
   searchKey(event, later) {
-    const last = (this.result?.order.length ?? 0) - 1;
+    const last = (this.result?.picks.length ?? 0) - 1;
     const keystroke =
       this.query || event.keystroke === 'escape' ? event.keystroke : null;
     switch (keystroke) {
@@ -796,6 +793,7 @@ export default class Flock extends View {
       default:
         return;
     }
+    this.revealPicked = Boolean(this.query);
     later.stop_propagation();
     later.notify();
   }
