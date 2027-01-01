@@ -17,6 +17,7 @@ Agents pane. Read `README.md` for its behavior.
 - `messages.js`: which screens to read when, and what they said. Pure: it gets
   Herdr's `terminalRows` from `main.js`.
 - `limit.js`: when an agent stopped by a usage limit can go on. Pure.
+- `zones.js`: how far the time zones of other machines are from UTC. Pure.
 - `agent-row.js`: an agent's row.
 - `rows.js`: the simpler rows: the folded sidebar's, and a helper's.
 - `main.js`: the view. The same mod draws its popups (`props.menu`: `view`,
@@ -41,7 +42,7 @@ Agents pane. Read `README.md` for its behavior.
 ## Rules
 
 - Keep `model.js`, `layout.js`, `color.js`, `summary.js`, `messages.js` and
-  `limit.js` free of Herdr imports so the Node tests can load them.
+  `limit.js`, `zones.js` free of Herdr imports so the Node tests can load them.
 - Never append opacity digits to a theme color: a theme can give one that
   already has an opacity. Use `withAlpha`.
 - Flock only reads what Herdr gives every mod and runs Herdr's own commands;

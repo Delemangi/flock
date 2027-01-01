@@ -50,6 +50,7 @@ import {
   isAtAgent,
   isFreed,
   loneHelpers,
+  machineOf,
   nextToSee,
   shownHelpers,
   stampOf,
@@ -239,8 +240,7 @@ export default class Flock extends View {
   // Since when an agent that a usage limit stopped can go on, or null while it
   // can't or when none did.
   freeOf(agent, now) {
-    const limit =
-      agent.status === 'working' ? null : this.messages.limitOf(agent.address);
+    const limit = this.stoppedBy(agent);
     if (!limit) return null;
     const free = freeAt(limit, this.sinceOf(agent) ?? now);
     return free !== null && free <= now ? free : null;
@@ -485,9 +485,7 @@ export default class Flock extends View {
 
   // What a row says of the usage limit that stopped its agent, if one did.
   limitOf({ agent, since }, now) {
-    const isStopped = agent.status !== 'working';
-    const limit = isStopped ? this.messages.limitOf(agent.address) : null;
-    return limitNote(limit, { now, since: since ?? now });
+    return limitNote(this.stoppedBy(agent), { now, since: since ?? now });
   }
 
   // A finished helper without a pane turns idle once looked at, as Herdr does
@@ -779,6 +777,13 @@ export default class Flock extends View {
       Boolean(appWindow()?.active) &&
       isFreed(this.freeOf(agent, now), next.viewed);
     return isLooked ? { ...next, viewed: now } : next;
+  }
+
+  // The usage limit that stopped an agent, or null.
+  stoppedBy(agent) {
+    const limit =
+      agent.status === 'working' ? null : this.messages.limitOf(agent.address);
+    return limit && { ...limit, isRemote: machineOf(agent) !== '' };
   }
 
   // A search keeps every group open; a click then changes nothing.

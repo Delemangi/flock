@@ -6,6 +6,7 @@ import { agents, focused, run } from 'herdr';
 import {
   agentTitle,
   ago,
+  helperLabel,
   machineName,
   machineOf,
   railParts,
@@ -156,14 +157,7 @@ export const helperRow = (ctx, helper, depth) => {
         .flex_1()
         .truncate()
         .text_color(on ? t.foreground : t.muted)
-        .child(
-          String(
-            terminal.name ||
-              terminal.template ||
-              terminal.program?.name ||
-              terminal.address,
-          ),
-        ),
+        .child(helperLabel(terminal)),
     )
     .child(statusMark(t, helper.status));
   // One with a row of its own is found there.

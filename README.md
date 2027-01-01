@@ -17,7 +17,8 @@ and keeps many agents on many machines easy to tell apart:
   can tell it to go on. From then it stays in view, however long it was idle,
   and "next" goes to it, until you have been to it. Hover it to see whether it
   goes on by itself. The time
-  is the one on that machine's clock. Search "usage limit" to find them all.
+  is the one on this machine's clock; for a machine in a time zone Flock doesn't
+  know it is that machine's, and never says "limit over". Search "usage limit" to find them all.
 - **The ones you need, at hand.** Pinned agents stay on top in the same order,
   numbered, so a key can go to each (see [Keys](#keys)).
 - **Put away.** The archive button on a row (or its menu, or a key) takes the
@@ -40,7 +41,7 @@ and keeps many agents on many machines easy to tell apart:
 - **Filters.** Chips for every status and each machine hide or show their rows.
   The search box looks through every agent, hidden by a chip or not, and
   matches every word against the row's name, space, tab, title, program,
-  machine, status, branch and what it last said. A search also shows matches in folded groups,
+  machine, status, branch, helpers and what it last said. A search also shows matches in folded groups,
   collapsed idle agents and folded helpers; ↑ and ↓ pick one and scroll to it, Enter goes to it and puts the box
   away, and so does Escape without going anywhere. The chips never hide the
   agent you're on or pinned agents. On a folded sidebar, a search unfolds it

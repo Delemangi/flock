@@ -198,6 +198,10 @@ export const helperStatus = (terminal, listed) => {
   return STATUSES.includes(status) ? status : 'idle';
 };
 
+// What a helper's row says.
+export const helperLabel = ({ address, name, program, template }) =>
+  String(name || template || program?.name || address);
+
 // An agent's live helpers, depth first, each with the tree lines before it.
 export const helperTree = (terminals, address, lead = []) => {
   const kids = terminals.filter(
@@ -622,6 +626,7 @@ const toRows = ({
   return agents.map((agent, index) => {
     const helpers = (trees.get(agent.address) ?? []).map((h) => ({
       ...h,
+      isListed: listed.has(h.terminal.address),
       status: helperStatus(h.terminal, listed),
     }));
     const isOn = (h) => h.terminal.address === on;
@@ -658,7 +663,15 @@ const toRows = ({
 const passes = (row, view, query) => {
   const { agent } = row;
   // A search looks through every agent, filtered out or not.
-  if (String(query).trim()) return matchesQuery(agent, query, row.about);
+  // A helper without a pane has no row of its own, so it counts for its agent's.
+  if (String(query).trim()) {
+    return [
+      '',
+      ...row.tree
+        .filter((h) => !h.isListed)
+        .map((h) => helperLabel(h.terminal)),
+    ].some((name) => matchesQuery(agent, query, `${row.about} ${name}`));
+  }
   if (row.here || agent.pinned) return true;
   if (view.hiddenMachines.includes(machineOf(agent))) return false;
   return !view.hiddenStatuses.includes(rowStatus(row));

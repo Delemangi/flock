@@ -55,6 +55,12 @@ const ASKS = /[?？]["')\]`*]*$/u;
 const FIRST_ANSWER = /^(?:[❯›]\s*)?1[.)]\s/u;
 const PERMISSION = /Permission required/u;
 const BOX_EDGE = /^[┃△\s]+/u;
+// The keys under OpenCode's question, and what it adds to one with several answers.
+const DISMISS = /\besc dismiss$/u;
+const SELECT_ALL = /\(select all that apply\)$/u;
+// Between the box and OpenCode's sidebar.
+const WIDE_GAP = /\s{3,}/u;
+const BLANK_LINES = /\n{2,}/u;
 const PICKED_ANSWER = /^\s*[❯›]\s*\d+[.)]\s/u;
 // Asked before any command, so it says nothing by itself.
 const ANY_COMMAND =
@@ -212,6 +218,25 @@ const fromPermission = (lines) => {
   });
 };
 
+// OpenCode's question, in its side box too: right above its answers, or none once
+// all are given and it only waits for the person to send them.
+const fromQuestion = (lines) => {
+  const end = lines.findLastIndex(Boolean);
+  if (end === -1 || !BOX.test(lines[end])) return null;
+  const start = lines.findLastIndex((line, i) => i < end && !BOX.test(line));
+  const inside = lines
+    .slice(start + 1, end + 1)
+    .map((line) => line.replace(BOX_EDGE, '').trim().split(WIDE_GAP)[0]);
+  const isQuestion =
+    inside.some((line) => DISMISS.test(line)) &&
+    inside.every((line) => !PERMISSION.test(line));
+  if (!isQuestion) return null;
+  const answers = inside.findIndex((line) => FIRST_ANSWER.test(line));
+  if (answers === -1) return said('Check your answers', { isQuestion: true });
+  const above = inside.slice(0, answers).join('\n').trim().split(BLANK_LINES);
+  return said(above.at(-1).replace(SELECT_ALL, ''), { isQuestion: true });
+};
+
 const fromWorking = (turn) =>
   saidBy(lastOf(turn, 'message') ?? lastOf(turn, 'recap'));
 
@@ -230,7 +255,7 @@ const fromFinished = (turn) => {
 // Claude Code's notice that the account is out of usage, and what it then says
 // of going on by itself.
 const LIMIT =
-  /^⎿\s+You've hit your .*limit · resets (?<resets>[^(]+?)(?: \(|$)/u;
+  /^⎿\s+You(?:'ve hit your .*limit|'re out of (?:extra usage|usage credits)) · resets (?<resets>[^(]+?)(?: \((?<zone>[^)]+)|$)/u;
 const GOES_ON = /^∷ .*(?:continu\w* automatically|automatic continue)/iu;
 const RESUMES = /set to continue automatically/iu;
 const IS_RESET = /limit reset ·|available again/iu;
@@ -256,8 +281,8 @@ const joinDots = (lines) => {
 };
 
 // Whether a usage limit stopped the agent: `resets`, when it is over in Claude
-// Code's words, and `resumes`, whether it then goes on by itself. Null when
-// it went on after the notice.
+// Code's words, `zone`, the time zone it names, and `resumes`, whether it then
+// goes on by itself. Null when it went on after the notice.
 export const limitIn = (lines, status) => {
   const start = status === 'working' ? null : inputStart(lines);
   if (start === null) return null;
@@ -267,9 +292,11 @@ export const limitIn = (lines, status) => {
   const after = blocks.slice(at + 1);
   if (after.some((block) => goesOn(block))) return null;
   const last = after.findLast(({ text }) => GOES_ON.test(text));
+  const { resets, zone = null } = LIMIT.exec(blocks[at].text).groups;
   return {
-    resets: LIMIT.exec(blocks[at].text).groups.resets,
+    resets,
     resumes: Boolean(last) && RESUMES.test(last.text),
+    zone,
   };
 };
 
@@ -277,8 +304,11 @@ export const summaryOf = (lines, status) => {
   const start = inputStart(lines);
   const blocks = blocksOf(start === null ? lines : lines.slice(0, start));
   if (status === 'working') return fromWorking(turnOf(blocks));
-  const permission = status === 'blocked' ? fromPermission(lines) : null;
-  if (permission) return permission;
+  const boxed =
+    status === 'blocked'
+      ? (fromQuestion(lines) ?? fromPermission(lines))
+      : null;
+  if (boxed) return boxed;
   if (start !== null) return fromFinished(turnOf(blocks));
   return status === 'blocked' ? fromDialog(blocks) : null;
 };

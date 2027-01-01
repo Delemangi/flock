@@ -335,6 +335,18 @@ describe('the search', () => {
     assert.equal(view.search.picked(), 'c');
   });
 
+  test('finds an agent by a helper without a pane', () => {
+    const view = openSearch();
+    herdr.terminals = [
+      { address: 'h', parent: 'b', state: 'live', template: 'reviewer' },
+    ];
+    view.search.input.text = 'reviewer';
+    view.search.input.send('change', later);
+    const rows = rowsOf(view);
+    assert.ok(rows.includes('a-b'));
+    assert.equal(rows.includes('a-a'), false);
+  });
+
   test('scrolls to the highlight once, when it moves', () => {
     const view = openSearch();
     typeFix(view);
