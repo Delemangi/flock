@@ -61,6 +61,37 @@ test('another day is named', () => {
   });
 });
 
+test("another machine's time zone counts", () => {
+  const stopped = Date.UTC(2_026, 11, 31, 18, 18);
+  const free = (limit) =>
+    freeAt({ isRemote: true, resumes: false, ...limit }, stopped);
+  assert.equal(
+    free({ resets: '9pm', zone: 'UTC' }),
+    Date.UTC(2_026, 11, 31, 21),
+  );
+  assert.equal(
+    free({ resets: '9pm', zone: 'Asia/Tokyo' }),
+    Date.UTC(2_027, 0, 1, 12),
+  );
+  // In summer time by then.
+  assert.equal(
+    free({ resets: 'Apr 1, 2027, 8pm', zone: 'America/New_York' }),
+    Date.UTC(2_027, 3, 2),
+  );
+  // Here, its own words are right whatever they name.
+  const here = { isRemote: false, resets: '9:40pm', zone: 'UTC' };
+  assert.equal(freeAt(here, STOPPED), on(2_026, 11, 31, 21, 40));
+});
+
+test('a zone it does not know is never over', () => {
+  const limit = { isRemote: true, resets: '9:40pm', zone: 'Mars/Olympus' };
+  assert.equal(freeAt(limit, STOPPED), null);
+  assert.deepEqual(at(on(2_026, 11, 31, 23), limit), {
+    short: 'limit 21:40',
+    tip: 'Out of usage until 21:40 (Mars/Olympus)',
+  });
+});
+
 test('one that goes on by itself gets a while to', () => {
   const waits = { resets: '9:40pm', resumes: true };
   assert.equal(

@@ -2,6 +2,9 @@
 // prints ("9:40pm", "Jan 1, 2027, 8pm", on a Mac "Jan 1, 2027 at 8pm"), and how
 // its row says so. Free of Herdr imports so the Node tests can load it.
 
+import { offsetOf } from './zones.js';
+
+const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 const HALF_YEAR_MS = 180 * DAY_MS;
 // Closer than this, a clock time is clear without its day.
@@ -27,35 +30,53 @@ const MONTHS = [
 const WHEN =
   /^(?:(?<month>[A-Z][a-z]{2}) (?<day>\d{1,2})(?:, (?<year>\d{4}))?(?:,| at) )?(?<hour>\d{1,2})(?::(?<minute>\d{2}))?(?<half>am|pm)$/u;
 
+// How far this machine's clock is ahead of UTC at a time.
+const hereAhead = (at) => -new Date(at).getTimezoneOffset() * MINUTE_MS;
+
 const pad = (n) => String(n).padStart(2, '0');
 
 // The time the words name, given when the agent stopped: a time alone is the
-// next one after that. Null when they can't be read.
-export const resetAt = (words, stoppedAt) => {
+// next one after that. Null when they can't be read. `ahead` is how far the
+// clock they are of is ahead of UTC at a time; this machine's without it.
+export const resetAt = (words, stoppedAt, ahead = hereAhead) => {
   const found = WHEN.exec(words)?.groups;
   if (!found) return null;
   const hour = (Number(found.hour) % 12) + (found.half === 'pm' ? 12 : 0);
-  const at = new Date(stoppedAt);
-  at.setHours(hour, Number(found.minute ?? 0), 0, 0);
-  if (!found.month) {
-    if (at.getTime() < stoppedAt) at.setDate(at.getDate() + 1);
-    return at.getTime();
-  }
-  const month = MONTHS.indexOf(found.month);
-  if (month === -1) return null;
-  at.setFullYear(
-    Number(found.year ?? at.getFullYear()),
-    month,
-    Number(found.day),
-  );
-  // Without a year, January is next year's when it stopped in December, and
-  // December last year's when it was first seen in January.
-  if (!found.year && at.getTime() < stoppedAt - HALF_YEAR_MS) {
-    at.setFullYear(at.getFullYear() + 1);
-  } else if (!found.year && at.getTime() > stoppedAt + HALF_YEAR_MS) {
-    at.setFullYear(at.getFullYear() - 1);
-  }
-  return at.getTime();
+  // That clock's time, kept as if it were UTC.
+  const stopped = stoppedAt + ahead(stoppedAt);
+  const at = new Date(stopped);
+  at.setUTCHours(hour, Number(found.minute ?? 0), 0, 0);
+  if (found.month) {
+    const month = MONTHS.indexOf(found.month);
+    if (month === -1) return null;
+    at.setUTCFullYear(
+      Number(found.year ?? at.getUTCFullYear()),
+      month,
+      Number(found.day),
+    );
+    // Without a year, January is next year's when it stopped in December, and
+    // December last year's when it was first seen in January.
+    if (!found.year && at.getTime() < stopped - HALF_YEAR_MS) {
+      at.setUTCFullYear(at.getUTCFullYear() + 1);
+    } else if (!found.year && at.getTime() > stopped + HALF_YEAR_MS) {
+      at.setUTCFullYear(at.getUTCFullYear() - 1);
+    }
+  } else if (at.getTime() < stopped) at.setUTCDate(at.getUTCDate() + 1);
+  const shown = at.getTime();
+  // Near a change of the clock the first guess can be on its other side.
+  return shown - ahead(shown - ahead(shown));
+};
+
+// The clock a limit's time is of. An agent on this machine has this one's; one
+// elsewhere (`isRemote`) names its zone, and one not known can't be compared
+// with the time here.
+const clockOf = ({ isRemote, zone }) => {
+  if (!isRemote || !zone) return { ahead: hereAhead, isKnown: true };
+  const isKnown = offsetOf(zone, 0) !== null;
+  return {
+    ahead: isKnown ? (at) => offsetOf(zone, at) : hereAhead,
+    isKnown,
+  };
 };
 
 // The day a time is on, unless it is today: "Fri", or "Jan 9" when that is a
@@ -73,9 +94,10 @@ const dayOf = (at, now) => {
 };
 
 // When an agent that a limit stopped at `since` can be told to go on, or null
-// when that can't be read. One that goes on by itself gets a while to.
+// when that isn't known. One that goes on by itself gets a while to.
 export const freeAt = (limit, since) => {
-  const at = resetAt(limit.resets, since);
+  const { ahead, isKnown } = clockOf(limit);
+  const at = isKnown ? resetAt(limit.resets, since, ahead) : null;
   if (at === null) return null;
   return limit.resumes ? at + RESUME_MS : at;
 };
@@ -84,9 +106,10 @@ export const freeAt = (limit, since) => {
 // time, `tip` on hover. Null without one.
 export const limitNote = (limit, { now, since }) => {
   if (!limit) return null;
-  const at = resetAt(limit.resets, since);
+  const { ahead, isKnown } = clockOf(limit);
+  const at = resetAt(limit.resets, since, ahead);
   if (at === null) return { short: 'limit', tip: 'Out of usage' };
-  if (now >= freeAt(limit, since)) {
+  if (isKnown && now >= freeAt(limit, since)) {
     return {
       short: 'limit over',
       tip: 'Stopped by a usage limit that is over; tell it to go on',
@@ -96,8 +119,9 @@ export const limitNote = (limit, { now, since }) => {
   const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   const day = dayOf(at, now);
   const until = [day, clock].filter(Boolean).join(' ');
+  const where = isKnown ? '' : ` (${limit.zone})`;
   return {
     short: `limit ${at - now < SOON_MS ? clock : (day ?? clock)}`,
-    tip: `Out of usage until ${until}${limit.resumes ? ', then goes on by itself' : ''}`,
+    tip: `Out of usage until ${until}${where}${limit.resumes ? ', then goes on by itself' : ''}`,
   };
 };

@@ -457,6 +457,7 @@ describe('screens that could mislead', () => {
   });
 });
 
+const ZONE = 'Europe/Skopje';
 describe('a usage limit that stopped the agent', () => {
   const BEFORE = [
     '❯ Fix the login',
@@ -473,10 +474,15 @@ describe('a usage limit that stopped the agent', () => {
     limitIn([...BEFORE, ...lines, '', ...INPUT], 'idle');
 
   test('is read, and whether it goes on by itself', () => {
-    assert.deepEqual(limitOn(HIT), { resets: '9:40pm', resumes: false });
+    assert.deepEqual(limitOn(HIT), {
+      resets: '9:40pm',
+      resumes: false,
+      zone: ZONE,
+    });
     assert.deepEqual(limitOn(HIT, '', WAITS), {
       resets: '9:40pm',
       resumes: true,
+      zone: ZONE,
     });
     const cancelled =
       '∷ Automatic continue cancelled · /rate-limit-options to wait again';
@@ -493,6 +499,7 @@ describe('a usage limit that stopped the agent', () => {
     assert.deepEqual(limitOn(...lines), {
       resets: 'Jan 1, 2027, 8pm',
       resumes: false,
+      zone: ZONE,
     });
     const waits = [
       "  ⎿  You've hit your 5-hour limit · resets",
@@ -501,11 +508,19 @@ describe('a usage limit that stopped the agent', () => {
       '∷ Usage limit reached · set to continue',
       '  automatically at 9:40pm',
     ];
-    assert.deepEqual(limitOn(...waits), { resets: '9:40pm', resumes: true });
+    assert.deepEqual(limitOn(...waits), {
+      resets: '9:40pm',
+      resumes: true,
+      zone: ZONE,
+    });
   });
 
   test('stays through commands, and a break before a dot', () => {
-    const waits = { resets: '9:40pm', resumes: true };
+    const waits = {
+      resets: '9:40pm',
+      resumes: true,
+      zone: ZONE,
+    };
     const menu = ['', '❯ /rate-limit-options', '', WAITS];
     assert.deepEqual(limitOn(HIT, ...menu), waits);
     assert.equal(limitOn(HIT, '', '❯ /usage').resets, '9:40pm');
@@ -564,4 +579,56 @@ test('a text is never cut in the middle of an emoji', () => {
   assert.equal(startOf('abc😀', 4), 'abc');
   assert.equal(startOf('abc😀', 5), 'abc😀');
   assert.equal(startOf('ab cd', 3), 'ab');
+});
+
+// As OpenCode 2 draws them (1 has no "Questions").
+const ABOVE = ['     I looked at the schema and both would work here.', ''];
+const boxed = (...lines) => [...ABOVE, ...lines.map((line) => `  ┃  ${line}`)];
+
+test("OpenCode's question is the one in its box", () => {
+  const one = boxed(
+    '',
+    'Questions',
+    '',
+    'Which database should I use for the new',
+    'service?',
+    '',
+    '1. Postgres',
+    '   Good for production',
+    '2. Type your own answer',
+    '',
+    '↑↓ select  enter submit  esc dismiss',
+    '',
+  );
+  assert.deepEqual(summaryOf(one, 'blocked'), {
+    isQuestion: true,
+    isSure: true,
+    text: 'Which database should I use for the new service?',
+  });
+  const several = boxed(
+    ' Database   Features   Confirm',
+    '',
+    'Which features do you want? (select all that apply)',
+    '',
+    '1. [ ] Auth',
+    '',
+    '⇆ tab  ↑↓ select  enter toggle  esc dismiss',
+  );
+  assert.equal(textOf(several, 'blocked'), 'Which features do you want?');
+  const last = boxed(
+    'Database: Postgres',
+    '',
+    '⇆ tab  enter submit  esc dismiss',
+  );
+  assert.equal(textOf(last, 'blocked'), 'Check your answers');
+});
+
+test('running out of extra usage is a limit too', () => {
+  const rule = '─'.repeat(40);
+  const notice = "  ⎿  You're out of extra usage · resets 4pm (UTC)";
+  assert.deepEqual(limitIn([notice, '', rule, '❯ ', rule], 'done'), {
+    resets: '4pm',
+    resumes: false,
+    zone: 'UTC',
+  });
 });
