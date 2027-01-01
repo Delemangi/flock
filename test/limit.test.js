@@ -90,6 +90,7 @@ test('a zone it does not know is never over', () => {
     short: 'limit 21:40',
     tip: 'Out of usage until 21:40 (Mars/Olympus)',
   });
+  assert.equal(at(on(2_027, 0, 5, 9), limit).short, 'limit Dec 31');
 });
 
 test('one that goes on by itself gets a while to', () => {

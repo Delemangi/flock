@@ -198,6 +198,10 @@ export const helperStatus = (terminal, listed) => {
   return STATUSES.includes(status) ? status : 'idle';
 };
 
+// What a helper's row says.
+export const helperLabel = ({ address, name, program, template }) =>
+  String(name || template || program?.name || address);
+
 // An agent's live helpers, depth first, each with the tree lines before it.
 export const helperTree = (terminals, address, lead = []) => {
   const kids = terminals.filter(
@@ -663,9 +667,9 @@ const passes = (row, view, query) => {
   if (String(query).trim()) {
     return [
       '',
-      ...row.helpers
+      ...row.tree
         .filter((h) => !h.isListed)
-        .map((h) => h.terminal.name || ''),
+        .map((h) => helperLabel(h.terminal)),
     ].some((name) => matchesQuery(agent, query, `${row.about} ${name}`));
   }
   if (row.here || agent.pinned) return true;

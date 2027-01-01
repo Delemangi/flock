@@ -58,6 +58,8 @@ const BOX_EDGE = /^[┃△\s]+/u;
 // The keys under OpenCode's question, and what it adds to one with several answers.
 const DISMISS = /\besc dismiss$/u;
 const SELECT_ALL = /\(select all that apply\)$/u;
+// Between the box and OpenCode's sidebar.
+const WIDE_GAP = /\s{3,}/u;
 const BLANK_LINES = /\n{2,}/u;
 const PICKED_ANSWER = /^\s*[❯›]\s*\d+[.)]\s/u;
 // Asked before any command, so it says nothing by itself.
@@ -224,7 +226,7 @@ const fromQuestion = (lines) => {
   const start = lines.findLastIndex((line, i) => i < end && !BOX.test(line));
   const inside = lines
     .slice(start + 1, end + 1)
-    .map((line) => line.replace(BOX_EDGE, '').trim());
+    .map((line) => line.replace(BOX_EDGE, '').trim().split(WIDE_GAP)[0]);
   const isQuestion =
     inside.some((line) => DISMISS.test(line)) &&
     inside.every((line) => !PERMISSION.test(line));

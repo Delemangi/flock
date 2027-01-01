@@ -121,7 +121,7 @@ export const limitNote = (limit, { now, since }) => {
   const until = [day, clock].filter(Boolean).join(' ');
   const where = isKnown ? '' : ` (${limit.zone})`;
   return {
-    short: `limit ${at - now < SOON_MS ? clock : (day ?? clock)}`,
+    short: `limit ${Math.abs(at - now) < SOON_MS ? clock : (day ?? clock)}`,
     tip: `Out of usage until ${until}${where}${limit.resumes ? ', then goes on by itself' : ''}`,
   };
 };

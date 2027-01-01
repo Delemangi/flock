@@ -338,7 +338,7 @@ describe('the search', () => {
   test('finds an agent by a helper without a pane', () => {
     const view = openSearch();
     herdr.terminals = [
-      { address: 'h', name: 'reviewer', parent: 'b', state: 'live' },
+      { address: 'h', parent: 'b', state: 'live', template: 'reviewer' },
     ];
     view.search.input.text = 'reviewer';
     view.search.input.send('change', later);

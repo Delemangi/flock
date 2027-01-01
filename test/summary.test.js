@@ -591,13 +591,13 @@ test("OpenCode's question is the one in its box", () => {
     'Questions',
     '',
     'Which database should I use for the new',
-    'service?',
+    'service?            Context',
     '',
     '1. Postgres',
     '   Good for production',
     '2. Type your own answer',
     '',
-    '↑↓ select  enter submit  esc dismiss',
+    '↑↓ select  enter submit  esc dismiss     ~/work',
     '',
   );
   assert.deepEqual(summaryOf(one, 'blocked'), {
