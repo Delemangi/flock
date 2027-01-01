@@ -92,6 +92,33 @@ describe('what a finished agent last said', () => {
     );
   });
 
+  test("a long command of Codex's isn't its message", () => {
+    const lines = [
+      '› Look at the history',
+      '',
+      '• I will look at the log first.',
+      '',
+      '• Ran git log --oneline --decorate',
+      '  │ --all -n 20',
+      '  └ e1cfed7 fix',
+      '',
+      '› Ask Codex to do anything',
+    ];
+    assert.equal(textOf(lines), 'I will look at the log first.');
+  });
+
+  test('a quote under a message leaves it one', () => {
+    const SAID = 'The build fails because the key is missing.';
+    const lines = [
+      `• ${SAID}`,
+      '',
+      '│ Error: key not found',
+      '',
+      '› Ask Codex',
+    ];
+    assert.equal(textOf(['› Why?', '', ...lines]), SAID);
+  });
+
   test("Codex's recap and OpenCode's last paragraph", () => {
     assert.equal(
       textOf([
@@ -491,6 +518,11 @@ describe('a usage limit that stopped the agent', () => {
       '  · set to continue automatically at 9:40pm',
     ];
     assert.deepEqual(limitOn(...broken), waits);
+  });
+
+  test('stays when Claude Code asks how it is doing', () => {
+    const SURVEY = '● How is Claude doing this session? (optional)';
+    assert.equal(limitOn(HIT, '', SURVEY).resets, '9:40pm');
   });
 
   test('is over once anything follows, and none when only spoken of', () => {

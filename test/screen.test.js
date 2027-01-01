@@ -248,7 +248,36 @@ describe('an agent whose usage limit is over', () => {
   });
 });
 
+test("putting an agent away doesn't go to its helper", async () => {
+  herdr.agents = [agent('a'), agent('h'), agent('z')];
+  herdr.terminals = [
+    { address: 'a', state: 'live' },
+    { address: 'h', parent: 'a', state: 'live' },
+  ];
+  herdr.focused = { pane: 'p-a', tab: 't-a', terminal: 'a' };
+  const view = open();
+  view.render();
+  assert.deepEqual(herdr.order, ['a', 'h', 'z']);
+  await command('flock.away');
+  assert.deepEqual(herdr.ran.at(-1), ['agent.focus', { terminal: 'z' }]);
+});
+
 describe('two panes', () => {
+  test('carry a command out once', async () => {
+    const panes = openBoth();
+    for (const name of ['flock.idle', 'flock.idle']) {
+      const waiting = herdr.waiting.splice(0);
+      assert.equal(waiting.length, panes.length);
+      for (const answer of waiting) answer(name);
+      await settled();
+    }
+    // Pressed twice: hidden, then shown again.
+    assert.deepEqual(herdr.shared['flock.view'].hiddenStatuses, []);
+    for (const answer of herdr.waiting.splice(0)) answer('flock.idle');
+    await settled();
+    assert.deepEqual(herdr.shared['flock.view'].hiddenStatuses, ['idle']);
+  });
+
   test("keep each other's saved folds", () => {
     const [one, two] = openBoth();
     click(one.render(), `g-${MAC}`);

@@ -24,6 +24,11 @@ const LIST_ITEM = /^(?:[-*]|\d+[.)])\s+/u;
 const STARTS = /^(?:[●•⏺※↳∷✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
 // The output of a tool, which makes the block above it that tool's.
 const OUTPUT = /^[⎿└]/u;
+// A command in Codex, whose further lines start with a "│". Under a message that
+// is a quote or a table.
+const COMMAND_RUN = /^•\s+(?:Ran|Running|You ran) /u;
+const isToolPart = (text, next) =>
+  OUTPUT.test(next) || (next.startsWith('│') && COMMAND_RUN.test(text));
 const NOISE = [
   // Tables, boxes, tool calls and headings.
   /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿∷→←$✱⚙%~#]/u,
@@ -111,7 +116,7 @@ const kindOf = (text, next) => {
   if (INPUT.test(text) || BOX.test(text)) return 'person';
   if (NOISE.some((noise) => noise.test(text))) return 'noise';
   if (MESSAGE.test(text)) {
-    return next && OUTPUT.test(next) ? 'noise' : 'message';
+    return next && isToolPart(text, next) ? 'noise' : 'message';
   }
   return LIST_ITEM.test(text) ? 'item' : 'text';
 };
@@ -228,8 +233,10 @@ const RESUMES = /set to continue automatically/iu;
 const IS_RESET = /limit reset ·|available again/iu;
 // A command of Claude Code's own ("❯ /usage") doesn't set the agent going.
 const COMMAND = /^❯\s+\//u;
+// Claude Code's own question can come after the notice.
+const SURVEY = /How is Claude doing this session/u;
 const goesOn = ({ kind, text }) =>
-  MESSAGE.test(text) ||
+  (MESSAGE.test(text) && !SURVEY.test(text)) ||
   IS_RESET.test(text) ||
   (kind === 'person' && !COMMAND.test(text));
 

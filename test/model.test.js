@@ -6,6 +6,7 @@ import {
   ago,
   arrange,
   cleanTitle,
+  flatRows,
   focusedRows,
   helperStatus,
   isAtAgent,
@@ -329,6 +330,8 @@ describe('arrange', () => {
   });
 });
 
+const helper = (address, parent) => ({ address, parent, state: 'live' });
+
 describe('arrange: filters and helpers', () => {
   test('filters hide statuses and machines, never the focused or pinned agent', () => {
     const agents = [
@@ -396,8 +399,27 @@ describe('arrange: filters and helpers', () => {
       { address: 't5', parent: 't1', state: 'live', status: 'blocked' },
     ];
     const result = arrange({ agents, now: NOW, terminals });
-    assert.deepEqual(result.order, ['t1']);
+    assert.equal(flatRows(result.groups).length, 1);
+    assert.equal(result.machines[0].count, 1);
     assert.equal(result.groups[0].children[0].rows[0].rank, 4);
+  });
+
+  test('the keys go through helpers with a pane, after the pinned agents', () => {
+    const agents = [
+      agent('t1', { pinned: true }),
+      agent('t2', { pinned: true }),
+      agent('h1'),
+      agent('h2'),
+      agent('slav/t3'),
+    ];
+    // The last one has no pane, so Herdr can't go to it.
+    const terminals = [
+      helper('h1', 't1'),
+      helper('h2', 'slav/t3'),
+      helper('h3', 't2'),
+    ];
+    const { order } = arrange({ agents, now: NOW, terminals });
+    assert.deepEqual(order, ['t1', 't2', 'h1', 'slav/t3', 'h2']);
   });
 
   test('two rows that read the same are told apart by their tab', () => {
@@ -494,7 +516,7 @@ describe('arrange: finding an agent', () => {
     assert.equal(find('tests', true).total, 1);
     assert.equal(find('tests', true).hidden, 1);
     // Under its agent already, where the arrow keys reach it.
-    assert.deepEqual(find('claude', true).order, ['t1']);
+    assert.deepEqual(find('claude', true).order, ['t1', 'h1']);
     assert.deepEqual(find('claude', true).picks, ['t1', 'h1']);
     assert.deepEqual(find('login', true).picks, ['t1']);
     assert.deepEqual(find('', false).order, ['t1']);

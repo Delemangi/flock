@@ -707,11 +707,27 @@ const machineList = (agents, offline) => {
     );
 };
 
+// The pinned ones first, so each keeps its number (agent.select), then every
+// agent with its helpers that Herdr lists as agents too.
+const keyOrder = (pinned, drawn, all) => {
+  const listed = new Set(all.map((row) => row.agent.address));
+  const withHelpers = drawn.flatMap((row) => [
+    row.agent.address,
+    ...row.helpers
+      .map((h) => h.terminal.address)
+      .filter((address) => listed.has(address)),
+  ]);
+  return [
+    ...new Set([...pinned.map((row) => row.agent.address), ...withHelpers]),
+  ];
+};
+
 // Everything the pane draws, from Herdr's agents(), panes() and terminals(),
 // `on`, the terminal the person is on, and `offline`, the names of machines
 // Herdr can't reach:
 //   pinned: the pinned rows, first; groups: the rest, grouped;
-//   order: every shown agent's address in drawn order, for agent.next;
+//   order: every shown agent's address in drawn order, for agent.next, each
+//   with its helpers that have a pane (keyOrder);
 //   picks: what a search's arrow keys go through, in drawn order: the shown
 //   agents and, under them, the helpers with a pane that match too;
 //   (`viewedOf`: when the person looked at an agent that had finished, which
@@ -805,11 +821,11 @@ export const arrange = ({
     groups,
     hidden: rows.filter((row) => !kept.includes(row)).length,
     machines: machineList(
-      all.filter((row) => !isAway(row, away)).map((row) => row.agent),
+      rows.map((row) => row.agent),
       offline,
     ),
     needing: [...needing],
-    order: drawn.map((row) => row.agent.address),
+    order: keyOrder(pinned, drawn, all),
     picks: [...new Set(picks)],
     pinned,
     total: rows.length,
