@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { limitNote, resetAt } from '../mods/flock/limit.js';
+import { freeAt, limitNote, resetAt } from '../mods/flock/limit.js';
 
 const on = (...parts) => new Date(...parts).getTime();
 const STOPPED = on(2_026, 11, 31, 19, 18);
@@ -14,8 +14,19 @@ test('the time a limit names, from when the agent stopped', () => {
   assert.equal(resetAt('Jan 2, 8pm', STOPPED), on(2_027, 0, 2, 20));
   assert.equal(resetAt('Dec 31, 11pm', STOPPED), on(2_026, 11, 31, 23));
   assert.equal(resetAt('Dec 29, 8pm', STOPPED), on(2_026, 11, 29, 20));
+  // As Claude Code writes them on a Mac.
+  assert.equal(resetAt('Jan 2 at 11pm', STOPPED), on(2_027, 0, 2, 23));
+  assert.equal(
+    resetAt('Jan 1, 2027 at 8:30pm', STOPPED),
+    on(2_027, 0, 1, 20, 30),
+  );
   // The month's last day when it stopped, a shorter month after.
   assert.equal(resetAt('Feb 3, 2027, 8am', STOPPED), on(2_027, 1, 3, 8));
+  // First seen after the new year.
+  assert.equal(
+    resetAt('Dec 31, 8pm', on(2_027, 0, 1, 9)),
+    on(2_026, 11, 31, 20),
+  );
   assert.equal(resetAt('soon', STOPPED), null);
   assert.equal(resetAt('Foo 1, 8pm', STOPPED), null);
 });
@@ -56,6 +67,8 @@ test('one that goes on by itself gets a while to', () => {
     at(STOPPED, waits).tip,
     'Out of usage until 21:40, then goes on by itself',
   );
+  assert.equal(freeAt(waits, STOPPED), on(2_026, 11, 31, 21, 50));
+  assert.equal(freeAt({ resets: 'soon' }, STOPPED), null);
   assert.equal(at(on(2_026, 11, 31, 21, 45), waits).short, 'limit 21:40');
   assert.equal(at(on(2_026, 11, 31, 21, 50), waits).short, 'limit over');
 });

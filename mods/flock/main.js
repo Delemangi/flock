@@ -25,7 +25,7 @@ import {
 import { agentRow } from './agent-row.js';
 import { withAlpha } from './color.js';
 import { chips, toggleStatus } from './filters.js';
-import { limitNote } from './limit.js';
+import { freeAt, limitNote } from './limit.js';
 import {
   FOLD_KEY,
   forgetViewMenu,
@@ -47,6 +47,7 @@ import {
   flatRows,
   focusedRows,
   isAtAgent,
+  isFreed,
   loneHelpers,
   nextToSee,
   shownHelpers,
@@ -235,6 +236,16 @@ export default class Flock extends View {
         break;
       // No default
     }
+  }
+
+  // Since when an agent that a usage limit stopped can go on, or null while it
+  // can't or when none did.
+  freeOf(agent, now) {
+    const limit =
+      agent.status === 'working' ? null : this.messages.limitOf(agent.address);
+    if (!limit) return null;
+    const free = freeAt(limit, this.sinceOf(agent) ?? now);
+    return free !== null && free <= now ? free : null;
   }
 
   group(ctx, node) {
@@ -537,10 +548,14 @@ export default class Flock extends View {
         .map((agent) => agent.address),
     );
     const others = (list) => list.filter((address) => !inTab.has(address));
-    const { finished, needing, order } = this.result;
+    const { finished, freed, needing, order } = this.result;
     const target =
       nextToSee(
-        { finished: others(finished), needing: others(needing) },
+        {
+          finished: others(finished),
+          freed: others(freed),
+          needing: others(needing),
+        },
         null,
         this.visited,
       ) ?? others(order)[0];
@@ -588,6 +603,7 @@ export default class Flock extends View {
           .join(' '),
       agents: list,
       away,
+      freeOf: (a) => this.freeOf(a, now),
       held: this.held,
       now,
       offline: machineStates()
@@ -596,7 +612,7 @@ export default class Flock extends View {
       on,
       panes: known.panes,
       query: this.search.query,
-      sinceOf: (a) => a.since ?? this.seen[a.address]?.at ?? null,
+      sinceOf: (a) => this.sinceOf(a),
       terminals: known.terminals,
       view: view(),
       viewedOf: (a) => this.seen[a.address]?.viewed ?? null,
@@ -727,10 +743,25 @@ export default class Flock extends View {
 
   // Remembers that "next" has been to an agent, and why.
   see(address) {
-    const list = ['needing', 'finished'].find((name) =>
+    const list = ['needing', 'finished', 'freed'].find((name) =>
       this.result[name].includes(address),
     );
     if (list) this.visited.set(address, list);
+  }
+
+  sinceOf(agent) {
+    return agent.since ?? this.seen[agent.address]?.at ?? null;
+  }
+
+  // What is remembered of an agent now (stampOf). One the person is on, in the
+  // window in use, is looked at, also when its usage limit is over.
+  stamp(entry, agent, { now, on }) {
+    const next = stampOf(entry, agent.status, now);
+    const isLooked =
+      agent.address === on &&
+      Boolean(appWindow()?.active) &&
+      isFreed(this.freeOf(agent, now), next.viewed);
+    return isLooked ? { ...next, viewed: now } : next;
   }
 
   // A search keeps every group open; a click then changes nothing.
@@ -813,11 +844,13 @@ export default class Flock extends View {
     let dirty = false;
     for (const agent of list) {
       const entry = this.seen[agent.address];
-      const next = stampOf(entry, agent.status, now);
+      const next = this.stamp(entry, agent, { now, on });
       if (next === entry) continue;
       this.seen[agent.address] = next;
       // Not one looked at on another Herdr.
-      if (agent.address === on && next.viewed === now) this.held = on;
+      if (agent.address === on && entry?.done && next.viewed === now) {
+        this.held = on;
+      }
       dirty = true;
     }
     if (!dirty) return;

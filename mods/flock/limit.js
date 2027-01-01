@@ -1,6 +1,6 @@
 // When an agent that ran out of usage can go on, from the words Claude Code
-// prints ("9:40pm", "Jan 1, 2027, 8pm"), and how its row says so. Free of Herdr
-// imports so the Node tests can load it.
+// prints ("9:40pm", "Jan 1, 2027, 8pm", on a Mac "Jan 1, 2027 at 8pm"), and how
+// its row says so. Free of Herdr imports so the Node tests can load it.
 
 const DAY_MS = 86_400_000;
 const HALF_YEAR_MS = 180 * DAY_MS;
@@ -25,7 +25,7 @@ const MONTHS = [
   'Dec',
 ];
 const WHEN =
-  /^(?:(?<month>[A-Z][a-z]{2}) (?<day>\d{1,2}), (?:(?<year>\d{4}), )?)?(?<hour>\d{1,2})(?::(?<minute>\d{2}))?(?<half>am|pm)$/u;
+  /^(?:(?<month>[A-Z][a-z]{2}) (?<day>\d{1,2})(?:, (?<year>\d{4}))?(?:,| at) )?(?<hour>\d{1,2})(?::(?<minute>\d{2}))?(?<half>am|pm)$/u;
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -48,9 +48,12 @@ export const resetAt = (words, stoppedAt) => {
     month,
     Number(found.day),
   );
-  // Without a year, January is next year's when it stopped in December.
+  // Without a year, January is next year's when it stopped in December, and
+  // December last year's when it was first seen in January.
   if (!found.year && at.getTime() < stoppedAt - HALF_YEAR_MS) {
     at.setFullYear(at.getFullYear() + 1);
+  } else if (!found.year && at.getTime() > stoppedAt + HALF_YEAR_MS) {
+    at.setFullYear(at.getFullYear() - 1);
   }
   return at.getTime();
 };
@@ -69,13 +72,21 @@ const dayOf = (at, now) => {
     : `${MONTHS[date.getMonth()]} ${date.getDate()}`;
 };
 
+// When an agent that a limit stopped at `since` can be told to go on, or null
+// when that can't be read. One that goes on by itself gets a while to.
+export const freeAt = (limit, since) => {
+  const at = resetAt(limit.resets, since);
+  if (at === null) return null;
+  return limit.resumes ? at + RESUME_MS : at;
+};
+
 // What a row says of a limit (`limitIn`, summary.js): `short` in place of its
 // time, `tip` on hover. Null without one.
 export const limitNote = (limit, { now, since }) => {
   if (!limit) return null;
   const at = resetAt(limit.resets, since);
   if (at === null) return { short: 'limit', tip: 'Out of usage' };
-  if (now >= at + (limit.resumes ? RESUME_MS : 0)) {
+  if (now >= freeAt(limit, since)) {
     return {
       short: 'limit over',
       tip: 'Stopped by a usage limit that is over; tell it to go on',
