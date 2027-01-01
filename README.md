@@ -44,7 +44,7 @@ and keeps many agents on many machines easy to tell apart:
   collapsed idle agents and folded helpers; ↑ and ↓ pick one and scroll to it, Enter goes to it and puts the box
   away, and so does Escape without going anywhere. The chips never hide the
   agent you're on or pinned agents. On a folded sidebar, a search unfolds it
-  until you're done.
+  until you're done; folding it ends the search.
 - **Counts at a glance.** Each machine's header shows how many agents need
   you, work, or finished; a folded space shows its own. A folded group still
   shows the agent you're on.

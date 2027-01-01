@@ -152,9 +152,16 @@ export class Search {
     return pickOf(this.picks, this.pick);
   }
 
-  // The box can take the keyboard once there is room for it.
+  // The box can take the keyboard once there is room for it. A sidebar folded
+  // during a search ends it, as the rail has no room to say what is missing.
   resized() {
-    if (!this.focusSoon || this.isNarrow()) return;
+    if (this.isNarrow()) {
+      if (this.focusSoon || !(this.isOpen || this.query)) return;
+      this.rail = null;
+      this.close();
+      return;
+    }
+    if (!this.focusSoon) return;
     this.focusSoon = false;
     this.input.focus();
   }

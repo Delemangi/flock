@@ -162,19 +162,13 @@ export default class Flock extends View {
       return;
     }
     this.foldAt = request.at;
-    // Unfolding also takes the groups not drawn now (all idle, or filtered
-    // out) and those another pane folded; helpers ("h:") have folds of their own.
+    // Both also take the groups not drawn now (all idle, or filtered out), and
+    // unfolding those another pane folded; helpers ("h:") have folds of their own.
     const ids = request.open
       ? [...this.folded, ...loadSet('folded')].filter(
           (id) => !id.startsWith('h:'),
         )
-      : [
-          'pinned',
-          ...result.groups.flatMap((g) => [
-            g.id,
-            ...(g.children ?? []).map((c) => c.id),
-          ]),
-        ];
+      : ['pinned', ...result.groupIds];
     for (const id of ids) {
       if (request.open) this.folded.delete(id);
       else this.folded.add(id);

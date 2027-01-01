@@ -60,11 +60,14 @@ const PICKED_ANSWER = /^\s*[❯›]\s*\d+[.)]\s/u;
 const ANY_COMMAND =
   /^(?:allow (?:command|this)|do you want to (?:allow|continue|make this edit|proceed)|permission required|would you like to (?:make|proceed|run))/iu;
 
+// The start of a text, not ending in half a character (an emoji's first half).
+const HALF = /[\uD800-\uDBFF]$/u;
+export const startOf = (text, length) =>
+  text.slice(0, length).replace(HALF, '').trimEnd();
+
 const shorten = (text) => {
   const flat = text.replaceAll(/\s+/gu, ' ').replaceAll('**', '').trim();
-  return flat.length > MAX_LENGTH
-    ? `${flat.slice(0, MAX_LENGTH - 1).trimEnd()}…`
-    : flat;
+  return flat.length > MAX_LENGTH ? `${startOf(flat, MAX_LENGTH - 1)}…` : flat;
 };
 
 // Terminal rows as lines of text; one that wraps goes on in the next.

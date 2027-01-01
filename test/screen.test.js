@@ -285,6 +285,16 @@ describe('two panes', () => {
     assert.deepEqual(foldsStored().toSorted(), [BOX, MAC]);
   });
 
+  test('folding every group takes those a filter hides', () => {
+    const [view] = openBoth();
+    herdr.shared['flock.view'] = { hiddenStatuses: ['idle'] };
+    foldEvery(false);
+    view.render();
+    const stored = foldsStored();
+    assert.ok(stored.includes(MAC));
+    assert.ok(stored.includes(BOX));
+  });
+
   test('unfolding every group opens those the other one folded', () => {
     const [one, two] = openBoth();
     click(one.render(), `g-${MAC}`);
@@ -342,6 +352,26 @@ describe('the search', () => {
     press(view, 'escape');
     assert.equal(find(view.render(), 'flock-clear'), null);
     assert.equal(view.search.input.text, '');
+  });
+
+  test('ends when the sidebar is folded, so the rail shows everyone', () => {
+    const view = openSearch();
+    typeFix(view);
+    const everyone = ['a', 'b', 'c'];
+    assert.equal(rowsOf(view).includes('a-b'), false);
+    find(view.render(), 'flock').calls.get('on_size_change')(
+      { width: 56 },
+      later,
+    );
+    assert.equal(view.search.query, '');
+    assert.equal(view.search.isOpen, false);
+    const rail = rowsOf(view);
+    assert.ok(
+      everyone.every((address) =>
+        rail.some((id) => id.endsWith(`-${address}`)),
+      ),
+    );
+    assert.deepEqual(herdr.ran, []);
   });
 
   test('unfolds a folded sidebar, and folds it back', async () => {
