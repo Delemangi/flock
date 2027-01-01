@@ -24,8 +24,9 @@ const waitOf = ({ age, hasScreen, limit, said, status }) => {
     return said || age > SILENT_MS ? AGAIN_WORKING_MS : AGAIN_SILENT_MS;
   }
   // One without a screen yet, as on a machine still connecting, may get one, and
-  // a limit can go from the screen without a word (/clear).
-  return hasScreen && !limit && age > QUIET_MS ? Infinity : AGAIN_MS;
+  // a limit or a question can go from the screen without a word (/clear).
+  const isOver = !limit && !said?.isQuestion;
+  return hasScreen && isOver && age > QUIET_MS ? Infinity : AGAIN_MS;
 };
 
 const isSame = (a, b) =>
@@ -112,6 +113,10 @@ export const createMessages = (read) => {
           entry.at = now;
           entry.state = state;
           entry.next = now + SETTLE_MS;
+          // Going on answers what it asked.
+          if (status === 'working' && entry.said) {
+            entry.said = { ...entry.said, isQuestion: false };
+          }
         }
       }
     },

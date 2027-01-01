@@ -602,6 +602,7 @@ export const isFreed = (free, viewed) =>
 const toRows = ({
   aboutOf,
   agents,
+  asksOf,
   freeOf,
   held,
   on,
@@ -611,6 +612,7 @@ const toRows = ({
   viewedOf,
 }) => {
   const listed = new Map(agents.map((a) => [a.address, a.status]));
+  const asking = new Set(agents.filter((a) => asksOf(a)).map((a) => a.address));
   const trees = new Map(
     agents.map((a) => [a.address, helperTree(terminals, a.address)]),
   );
@@ -626,6 +628,7 @@ const toRows = ({
   return agents.map((agent, index) => {
     const helpers = (trees.get(agent.address) ?? []).map((h) => ({
       ...h,
+      asks: asking.has(h.terminal.address),
       isListed: listed.has(h.terminal.address),
       status: helperStatus(h.terminal, listed),
     }));
@@ -633,6 +636,8 @@ const toRows = ({
     return {
       about: aboutOf(agent),
       agent,
+      // It stopped with a question the person hasn't answered.
+      asks: asking.has(agent.address),
       // Its usage limit is over, and the person hasn't been to it since.
       freed: isFreed(freeOf(agent), viewedOf(agent)),
       // Still grouped as finished, though looked at.
@@ -757,16 +762,18 @@ const keyOrder = (pinned, drawn, all) => {
 //   (`viewedOf`: when the person looked at an agent that had finished, which
 //   then stays in place as long as any idle one; `held`: the one just looked
 //   at, which stays under Done until the person goes on; `aboutOf`: what else a
-//   search looks through);
+//   search looks through; `asksOf`: whether an agent's last words were a
+//   question);
 //   needing: every address that needs the person, in the order drawn without
-//   filters; finished: the finished agents not looked at yet, the longest
-//   waiting first; freed: the idle ones whose usage limit is over and not
+//   filters; finished: the finished agents not looked at yet, those that
+//   ask something before the others, each the longest waiting first; freed: the idle ones whose usage limit is over and not
 //   looked at since (`freeOf`: since when one can go on, or null), the longest
 //   waiting first; away: the rows put away with their tab; counts / machines:
 //   what the filter chips offer; hidden: rows filtered out.
 export const arrange = ({
   aboutOf = () => '',
   agents = [],
+  asksOf = () => false,
   away = new Set(),
   freeOf = () => null,
   held = null,
@@ -791,6 +798,7 @@ export const arrange = ({
   const all = toRows({
     aboutOf,
     agents,
+    asksOf,
     freeOf,
     held,
     on,
@@ -836,7 +844,9 @@ export const arrange = ({
     counts: countStatuses(rows),
     finished: rows
       .filter((row) => row.agent.status === 'done')
-      .toSorted((x, y) => -COMPARE.recent(x, y))
+      .toSorted(
+        (x, y) => Number(y.asks) - Number(x.asks) || -COMPARE.recent(x, y),
+      )
       .map((row) => row.agent.address),
     freed: rows
       .filter((row) => row.freed && rowStatus(row) === 'idle')

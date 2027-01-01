@@ -58,7 +58,7 @@ import {
 import { goTo, helperRow, railRows } from './rows.js';
 import { Search } from './search.js';
 import { setupDialog } from './setup.js';
-import { countMarks, icon, iconButton } from './widgets.js';
+import { askCount, countMarks, icon, iconButton } from './widgets.js';
 
 // Narrower than this (a sidebar folded to its rail) only icons and marks fit.
 const NARROW_PX = 150;
@@ -177,6 +177,16 @@ export default class Flock extends View {
     saveIn('folded', this.folded, ids);
   }
 
+  // Whether an agent stopped with a question; one out of usage can't take the
+  // answer.
+  asks({ address, status }) {
+    return (
+      ['done', 'idle'].includes(status) &&
+      this.messages.of(address)?.isQuestion === true &&
+      !this.messages.limitOf(address)
+    );
+  }
+
   // The agents put away with their tab, last, under one row.
   awayRows(ctx, rows) {
     const open = this.opened.has(AWAY);
@@ -185,6 +195,7 @@ export default class Flock extends View {
         depth: 0,
         id: AWAY,
         open,
+        rows,
         text: `${rows.length} put away`,
       }),
       ...(open ? rows.flatMap((row) => this.agentRows(ctx, row, 0)) : []),
@@ -265,7 +276,15 @@ export default class Flock extends View {
       const open = Boolean(this.search.query) || this.opened.has(node.id);
       if (!this.search.query) {
         const text = tuckText(node.tucked.length, ctx.view.tuck);
-        out.push(this.moreRow(ctx, { depth, id: node.id, open, text }));
+        out.push(
+          this.moreRow(ctx, {
+            depth,
+            id: node.id,
+            open,
+            rows: node.tucked,
+            text,
+          }),
+        );
       }
       // Collapsed, the agent you're on still shows, under the row, so going
       // to one doesn't move it.
@@ -510,14 +529,18 @@ export default class Flock extends View {
   }
 
   // A row that opens and closes the agents out of the way under it.
-  moreRow(ctx, { depth, id, open, text }) {
+  moreRow(ctx, { depth, id, open, rows, text }) {
     const { t } = ctx;
+    // Their own marks say it while they show.
+    const asking = open
+      ? 0
+      : rows.filter((row) => row.asks && !row.here).length;
     return hFlex()
       .id(`tuck-${id}`)
       .flex_none()
       .h(24)
       .pl(8 + depth * 12)
-      .pr(8)
+      .pr(6)
       .gap(6)
       .items_center()
       .rounded(6)
@@ -532,7 +555,8 @@ export default class Flock extends View {
         later.notify();
       })
       .child(icon(open ? 'chevron-down' : 'chevron-right', 11))
-      .child(text);
+      .child(div().flex_1().min_w(0).truncate().child(text))
+      .when(asking > 0, (el) => el.child(askCount(t, asking)));
   }
 
   // Who still needs the person or a look, of those "next" has been to.
@@ -613,10 +637,12 @@ export default class Flock extends View {
           this.branches.get(a.pane),
           this.messages.of(a.address)?.text,
           this.messages.limitOf(a.address) && 'usage limit',
+          this.asks(a) && 'question',
         ]
           .filter(Boolean)
           .join(' '),
       agents: list,
+      asksOf: (a) => this.asks(a),
       away,
       freeOf: (a) => this.freeOf(a, now),
       held: this.held,

@@ -21,6 +21,10 @@ const START = Date.now();
 const PINNED = 'g-pinned';
 const IN_PLACE = /Flock is in place/u;
 const NEEDING = /!/u;
+const FOCUS = 'agent.focus';
+const NEXT = 'flock.next';
+const ASKING = /\?/u;
+const ONE_ASKING = /1 \?/u;
 const ONE_NEEDING = /1 !/u;
 const NO_AGENTS = /No agents yet/u;
 
@@ -167,7 +171,7 @@ describe('the list', () => {
     const view = open();
     const before = rowsOf(view);
     click(view.render(), 'a-c');
-    assert.deepEqual(herdr.ran, [['agent.focus', { terminal: 'c' }]]);
+    assert.deepEqual(herdr.ran, [[FOCUS, { terminal: 'c' }]]);
     herdr.focused = { pane: 'p-c', tab: 't-c', terminal: 'c' };
     herdr.agents[2].focused = true;
     assert.deepEqual(rowsOf(view), before);
@@ -182,6 +186,7 @@ describe('the list', () => {
 });
 
 // A line of a terminal's screen.
+const textOfRow = (view, id) => textOf(find(view.render(), id));
 const lineOf = (text) => ({
   cells: Array.from(text, (one) => ({ text: one === ' ' ? '' : one })),
   wrapped: false,
@@ -225,8 +230,8 @@ describe('an agent whose usage limit is over', () => {
   test('comes back into view, and next goes to it once', async () => {
     const view = withLimit(START - 120 * MINUTE);
     assert.deepEqual(agentsIn(view), ['a-c', 'a-a']);
-    await command('flock.next');
-    assert.deepEqual(herdr.ran, [['agent.focus', { terminal: 'a' }]]);
+    await command(NEXT);
+    assert.deepEqual(herdr.ran, [[FOCUS, { terminal: 'a' }]]);
     goOnTo('a', false);
     view.render();
     assert.deepEqual(view.result.freed, ['a']);
@@ -259,7 +264,7 @@ test("putting an agent away doesn't go to its helper", async () => {
   view.render();
   assert.deepEqual(herdr.order, ['a', 'h', 'z']);
   await command('flock.away');
-  assert.deepEqual(herdr.ran.at(-1), ['agent.focus', { terminal: 'z' }]);
+  assert.deepEqual(herdr.ran.at(-1), [FOCUS, { terminal: 'z' }]);
 });
 
 describe('two panes', () => {
@@ -304,6 +309,54 @@ describe('two panes', () => {
   });
 });
 
+describe('an agent that stopped with a question', () => {
+  const RULE = '─'.repeat(60);
+  const screenOf = (text) =>
+    ['❯ Go on', '', `● ${text}`, '', RULE, '❯ ', RULE].map((l) => lineOf(l));
+  const ASKS = screenOf('It is ready. Shall I merge it?');
+  const withAgents = (since, status) => {
+    herdr.agents = [
+      agent('a', { since: since - 1_000, status }),
+      agent('b', { since, status }),
+      agent('c', { status: 'working' }),
+    ];
+    herdr.screens = { a: screenOf('It is merged.'), b: ASKS, c: ASKS };
+    const view = open();
+    view.render();
+    for (let i = 0; i < 3; i += 1) view.messages.tick(Date.now());
+    return view;
+  };
+
+  test('has a question mark, and next goes to it first', async () => {
+    const view = withAgents(START - 2 * MINUTE, 'done');
+    assert.match(textOfRow(view, 'a-b'), ASKING);
+    assert.doesNotMatch(textOfRow(view, 'a-a'), ASKING);
+    assert.doesNotMatch(textOfRow(view, 'a-c'), ASKING);
+    await command(NEXT);
+    assert.deepEqual(herdr.ran, [[FOCUS, { terminal: 'b' }]]);
+    // Once it works again, the question is answered.
+    herdr.agents[1].status = 'working';
+    assert.doesNotMatch(textOfRow(view, 'a-b'), ASKING);
+  });
+
+  test('has it as a helper too', () => {
+    const view = withAgents(START - 2 * MINUTE, 'done');
+    herdr.terminals = [
+      { address: 'b', name: 'helper', parent: 'a', state: 'live' },
+    ];
+    assert.match(textOfRow(view, 'h-b'), ASKING);
+  });
+
+  test('is counted while it is out of the way', () => {
+    const view = withAgents(START - 120 * MINUTE, 'idle');
+    const tuck = rowsOf(view).find((id) => id.startsWith('tuck-'));
+    assert.match(textOfRow(view, tuck), ONE_ASKING);
+    click(view.render(), tuck);
+    assert.doesNotMatch(textOfRow(view, tuck), ASKING);
+    assert.match(textOfRow(view, 'a-b'), ASKING);
+  });
+});
+
 describe('the search', () => {
   test('shows the matches, and Enter goes to the highlighted one', () => {
     const view = openSearch();
@@ -317,7 +370,7 @@ describe('the search', () => {
     press(view, 'down');
     view.render();
     view.search.input.send('submit', later);
-    assert.deepEqual(herdr.ran, [['agent.focus', { terminal: 'c' }]]);
+    assert.deepEqual(herdr.ran, [[FOCUS, { terminal: 'c' }]]);
     assert.equal(find(view.render(), 'flock-clear'), null);
     assert.ok(rowsOf(view).includes('a-b'));
   });

@@ -179,7 +179,7 @@ export const agentRow = (flock, ctx, row, depth) => {
     .when(!isHovered && limit === null && row.since !== null, (el) =>
       el.child(note(t, ago(now - row.since))),
     )
-    .child(statusMark(t, mark));
+    .child(statusMark(t, mark, row.asks));
   const drawn = vFlex()
     .id(`a-${agent.address}`)
     .flex_none()
