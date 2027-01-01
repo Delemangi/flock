@@ -48,9 +48,12 @@ export const resetAt = (words, stoppedAt) => {
     month,
     Number(found.day),
   );
-  // Without a year, January is next year's when it stopped in December.
+  // Without a year, January is next year's when it stopped in December, and
+  // December last year's when it was first seen in January.
   if (!found.year && at.getTime() < stoppedAt - HALF_YEAR_MS) {
     at.setFullYear(at.getFullYear() + 1);
+  } else if (!found.year && at.getTime() > stoppedAt + HALF_YEAR_MS) {
+    at.setFullYear(at.getFullYear() - 1);
   }
   return at.getTime();
 };

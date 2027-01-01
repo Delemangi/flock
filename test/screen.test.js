@@ -195,6 +195,8 @@ const goOnTo = (address, active) => {
   };
 };
 
+// The agents drawn, without the headers between them.
+const agentsIn = (view) => rowsOf(view).filter((id) => id.startsWith('a-'));
 describe('an agent whose usage limit is over', () => {
   const RULE = '─'.repeat(60);
   const screenOf = (at) => {
@@ -222,7 +224,7 @@ describe('an agent whose usage limit is over', () => {
   };
   test('comes back into view, and next goes to it once', async () => {
     const view = withLimit(START - 120 * MINUTE);
-    assert.deepEqual(rowsOf(view), ['a-a', 'a-c']);
+    assert.deepEqual(agentsIn(view), ['a-c', 'a-a']);
     await command('flock.next');
     assert.deepEqual(herdr.ran, [['agent.focus', { terminal: 'a' }]]);
     goOnTo('a', false);
@@ -232,16 +234,16 @@ describe('an agent whose usage limit is over', () => {
     view.render();
     // Not as one that just finished.
     assert.equal(view.held, null);
-    assert.deepEqual(rowsOf(view), ['a-a', 'a-c']);
+    assert.deepEqual(agentsIn(view), ['a-c', 'a-a']);
     view.render();
     assert.deepEqual(view.result.freed, []);
     goOnTo('c', true);
-    assert.deepEqual(rowsOf(view), ['a-a', 'a-c']);
+    assert.deepEqual(agentsIn(view), ['a-c', 'a-a']);
   });
 
   test('stays out of the way until then', () => {
     const view = withLimit(START + 120 * MINUTE);
-    assert.deepEqual(rowsOf(view), ['a-c']);
+    assert.deepEqual(agentsIn(view), ['a-c']);
     assert.deepEqual(view.result.freed, []);
   });
 });
