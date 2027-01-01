@@ -159,7 +159,7 @@ export const helperRow = (ctx, helper, depth) => {
         .text_color(on ? t.foreground : t.muted)
         .child(helperLabel(terminal)),
     )
-    .child(statusMark(t, helper.status));
+    .child(statusMark(t, helper.status, helper.asks));
   // One with a row of its own is found there.
   if (!ctx.drawn.has(terminal.address)) {
     ctx.drawn.set(terminal.address, drawn);

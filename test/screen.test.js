@@ -339,6 +339,14 @@ describe('an agent that stopped with a question', () => {
     assert.doesNotMatch(textOfRow(view, 'a-b'), ASKING);
   });
 
+  test('has it as a helper too', () => {
+    const view = withAgents(START - 2 * MINUTE, 'done');
+    herdr.terminals = [
+      { address: 'b', name: 'helper', parent: 'a', state: 'live' },
+    ];
+    assert.match(textOfRow(view, 'h-b'), ASKING);
+  });
+
   test('is counted while it is out of the way', () => {
     const view = withAgents(START - 120 * MINUTE, 'idle');
     const tuck = rowsOf(view).find((id) => id.startsWith('tuck-'));

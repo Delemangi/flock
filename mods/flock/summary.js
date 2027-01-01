@@ -50,8 +50,10 @@ const NOISE = [
 // A scrollbar or a box's edge beside the text.
 const EDGE = /^[▀▄█▌▐](?:\s+|$)|\s[▀▄█▌▐]$/u;
 const SENTENCE_END =
-  /(?<=[.!?]["')\]]?) (?=[\p{Uppercase_Letter}\p{Number}"'(])/u;
-const ASKS = /[?？]["')\]`*]*$/u;
+  /(?<=[.!?]["')\]]?) (?=[\p{Uppercase_Letter}\p{Number}"'(])|(?<=[。！？])(?=.)/u;
+// Japanese often asks with "か。".
+const ASKS =
+  /(?:[?？؟]|か。)["')\]`*]*(?:\s*\p{Extended_Pictographic}\p{Mark}?)*$/u;
 const FIRST_ANSWER = /^(?:[❯›]\s*)?1[.)]\s/u;
 const PERMISSION = /Permission required/u;
 const BOX_EDGE = /^[┃△\s]+/u;
@@ -240,9 +242,42 @@ const fromQuestion = (lines) => {
 const fromWorking = (turn) =>
   saidBy(lastOf(turn, 'message') ?? lastOf(turn, 'recap'));
 
-const fromFinished = (turn) => {
+// A command of Claude Code's own ("❯ /usage") doesn't set the agent going.
+const COMMAND = /^❯\s+\//u;
+
+// What can still come after a question to the person ("Let me know."), in
+// paragraphs.
+const MOST_AFTER = 2;
+// A question that wants the person's word, which more text can follow. Another
+// one counts only as the last thing said, as an agent answers many itself ("Why
+// did it fail? The cache was stale.").
+const OFFER = /^(?:[^?]*[,:;–—] )?(?:can|could|may|shall|should) (?:i|we)\b/iu;
+const TO_PERSON = /\b(?:are|can|could|did|do|have|will|would) you\b|\byour\b/iu;
+const wantsWord = (question) =>
+  OFFER.test(question) || TO_PERSON.test(question);
+const ANSWERED = /^(?:because|no|yes)\b/iu;
+const openQuestion = (prose) => {
+  const sentences = prose
+    .slice(-MOST_AFTER - 1)
+    .flatMap(({ text }) => text.split(SENTENCE_END));
+  const at = sentences.findLastIndex((sentence) => ASKS.test(sentence));
+  if (at === -1) return null;
+  const after = sentences.slice(at + 1);
+  const isOpen =
+    after.length === 0 ||
+    (wantsWord(sentences[at].replace(MESSAGE, '')) && !ANSWERED.test(after[0]));
+  return isOpen ? sentences[at] : null;
+};
+
+const fromFinished = (blocks) => {
+  const turn = turnOf(blocks);
   const prose = turn.filter(isProse);
-  const question = prose.length > 0 ? questionIn(prose.at(-1).text) : null;
+  const person = blocks.findLastIndex((block) => block.kind === 'person');
+  // A command of the agent's own ("/model") answers nothing.
+  if (prose.length === 0 && person > 0 && COMMAND.test(blocks[person].text)) {
+    return fromFinished(blocks.slice(0, person));
+  }
+  const question = openQuestion(prose);
   if (question) return said(question, { isQuestion: true });
   const message = turn.findLastIndex((block) => block.kind === 'message');
   const recap = turn.findLastIndex((block) => block.kind === 'recap');
@@ -259,8 +294,6 @@ const LIMIT =
 const GOES_ON = /^∷ .*(?:continu\w* automatically|automatic continue)/iu;
 const RESUMES = /set to continue automatically/iu;
 const IS_RESET = /limit reset ·|available again/iu;
-// A command of Claude Code's own ("❯ /usage") doesn't set the agent going.
-const COMMAND = /^❯\s+\//u;
 // Claude Code's own question can come after the notice.
 const SURVEY = /How is Claude doing this session/u;
 const goesOn = ({ kind, text }) =>
@@ -300,7 +333,18 @@ export const limitIn = (lines, status) => {
   };
 };
 
-export const summaryOf = (lines, status) => {
+// OpenCode's sidebar, in a wide window, is beside its messages; its input box is
+// as wide as them.
+const BOX_BOTTOM = /^\s*╹▀{60,}/u;
+const withoutSidebar = (lines) => {
+  const bottom = lines.findLast((line) => BOX_BOTTOM.test(line));
+  if (!bottom) return lines;
+  const [{ length }] = BOX_BOTTOM.exec(bottom);
+  return lines.map((line) => line.slice(0, length).trimEnd());
+};
+
+export const summaryOf = (screen, status) => {
+  const lines = withoutSidebar(screen);
   const start = inputStart(lines);
   const blocks = blocksOf(start === null ? lines : lines.slice(0, start));
   if (status === 'working') return fromWorking(turnOf(blocks));
@@ -309,6 +353,6 @@ export const summaryOf = (lines, status) => {
       ? (fromQuestion(lines) ?? fromPermission(lines))
       : null;
   if (boxed) return boxed;
-  if (start !== null) return fromFinished(turnOf(blocks));
+  if (start !== null) return fromFinished(blocks);
   return status === 'blocked' ? fromDialog(blocks) : null;
 };

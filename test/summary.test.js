@@ -581,6 +581,73 @@ test('a text is never cut in the middle of an emoji', () => {
   assert.equal(startOf('ab cd', 3), 'ab');
 });
 
+const MERGE = '● Shall I merge it?';
+const wide = (left, right) => `${left.padEnd(80)}  ${right}`;
+describe('whether an agent waits for an answer', () => {
+  const rule = '─'.repeat(40);
+  const asks = (...lines) =>
+    summaryOf(['❯ Go on', '', ...lines, '', rule, '❯ ', rule], 'idle')
+      ?.isQuestion;
+
+  test('more can follow a question to the person', () => {
+    for (const lines of [
+      ['● It is ready. Shall I merge it?'],
+      ['● Shall I merge it? I will wait for your word.'],
+      [MERGE, '', '  Let me know and I will do it.'],
+      ['● Shall I merge it? 🚀'],
+      ['● Which do you prefer?', '', '  1. Postgres', '', '  I like Postgres.'],
+      ['● Should I run this?', '', '    npm run deploy -- --all'],
+      ['● 準備ができました。マージしてもよろしいですか。'],
+      ['● Готово е. Да го спојам?'],
+      [MERGE, '', '❯ /model', '  ⎿  Set model to Opus'],
+    ]) {
+      assert.equal(asks(...lines), true, lines.join(' / '));
+    }
+  });
+
+  test('one it answers itself does not count', () => {
+    for (const lines of [
+      ['● Why did it fail? The cache was stale. It is fixed now.'],
+      ['● Is it safe to deploy? Yes, all 40 tests pass.'],
+      ['● Can we drop it? No, two callers use it.'],
+      [
+        MERGE,
+        '',
+        '  One.',
+        '',
+        '  It is a long way down.',
+        '',
+        '  And then some more text.',
+        '',
+        '  The end of all of it.',
+      ],
+      [MERGE, '', '❯ Yes', '', '● It is merged.'],
+    ]) {
+      assert.equal(asks(...lines), false, lines.join(' / '));
+    }
+  });
+
+  test("OpenCode's sidebar is not part of it", () => {
+    const screen = [
+      wide('  ┃  Go on', 'Context'),
+      '',
+      wide('     It is ready. Shall I merge it?', '12% used'),
+      wide('', '• context7    Connected'),
+      wide('     Build · Model · 1m 2s · 90.1 tok/s', ''),
+      '',
+      '  ┃',
+      '  ┃  Build · Model',
+      `  ╹${'▀'.repeat(77)}`,
+      '  ~                       ctrl+p commands',
+    ];
+    assert.deepEqual(summaryOf(screen, 'idle'), {
+      isQuestion: true,
+      isSure: true,
+      text: 'Shall I merge it?',
+    });
+  });
+});
+
 // As OpenCode 2 draws them (1 has no "Questions").
 const ABOVE = ['     I looked at the schema and both would work here.', ''];
 const boxed = (...lines) => [...ABOVE, ...lines.map((line) => `  ┃  ${line}`)];
@@ -631,4 +698,26 @@ test('running out of extra usage is a limit too', () => {
     resumes: false,
     zone: 'UTC',
   });
+});
+
+test('a question is forgotten once the screen no longer has it', () => {
+  const rule = '─'.repeat(40);
+  let screen = [MERGE, '', rule, '❯ ', rule];
+  const messages = createMessages(() => ({
+    rows: screen.map((text) => ({
+      cells: Array.from(text, (letter) => ({ text: letter })),
+      wrapped: false,
+    })),
+    total: screen.length,
+  }));
+  const at = (now) => {
+    messages.want([{ address: 'q', since: 1, status: 'idle' }], now);
+    messages.tick(now);
+    return messages.of('q')?.isQuestion ?? false;
+  };
+  assert.equal(at(0), true);
+  assert.equal(at(20 * 60_000), true);
+  // Cleared long after it stopped.
+  screen = [rule, '❯ ', rule];
+  assert.equal(at(23 * 60_000), false);
 });

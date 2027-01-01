@@ -532,7 +532,9 @@ export default class Flock extends View {
   moreRow(ctx, { depth, id, open, rows, text }) {
     const { t } = ctx;
     // Their own marks say it while they show.
-    const asking = open ? 0 : rows.filter((row) => row.asks).length;
+    const asking = open
+      ? 0
+      : rows.filter((row) => row.asks && !row.here).length;
     return hFlex()
       .id(`tuck-${id}`)
       .flex_none()

@@ -612,6 +612,7 @@ const toRows = ({
   viewedOf,
 }) => {
   const listed = new Map(agents.map((a) => [a.address, a.status]));
+  const asking = new Set(agents.filter((a) => asksOf(a)).map((a) => a.address));
   const trees = new Map(
     agents.map((a) => [a.address, helperTree(terminals, a.address)]),
   );
@@ -627,6 +628,7 @@ const toRows = ({
   return agents.map((agent, index) => {
     const helpers = (trees.get(agent.address) ?? []).map((h) => ({
       ...h,
+      asks: asking.has(h.terminal.address),
       isListed: listed.has(h.terminal.address),
       status: helperStatus(h.terminal, listed),
     }));
@@ -635,7 +637,7 @@ const toRows = ({
       about: aboutOf(agent),
       agent,
       // It stopped with a question the person hasn't answered.
-      asks: asksOf(agent),
+      asks: asking.has(agent.address),
       // Its usage limit is over, and the person hasn't been to it since.
       freed: isFreed(freeOf(agent), viewedOf(agent)),
       // Still grouped as finished, though looked at.
