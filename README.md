@@ -82,7 +82,8 @@ named `main-flock` first (made once). If the dialog closes while Herdr
 switches, open it again and click once more. Herdr's Terminals and Herdr 98
 layouts have no Agents pane, so Flock can't be used in them.
 
-The script installs into `$HERDR_APP_HOME` (default `~/.config/herdr-app`).
+The script installs into `$HERDR_APP_HOME` (default `~/.config/herdr-app`, or
+Herdr's folder on Windows when run in WSL while that Herdr works there).
 To update, pull and run it again; it also removes files the mod no longer
 ships.
 

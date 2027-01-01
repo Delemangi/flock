@@ -18,6 +18,7 @@ Agents pane. Read `README.md` for its behavior.
   Herdr's `terminalRows` from `main.js`.
 - `limit.js`: when an agent stopped by a usage limit can go on. Pure.
 - `agent-row.js`: an agent's row.
+- `rows.js`: the simpler rows: the folded sidebar's, and a helper's.
 - `main.js`: the view. The same mod draws its popups (`props.menu`: `view`,
   `row`, `group`) and, opened as a dialog from the palette, its setup dialog.
 - `search.js`: the search box, and unfolding a narrow sidebar for it.
