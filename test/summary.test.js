@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { createMessages } from '../mods/flock/messages.js';
-import { limitIn, linesOf, summaryOf } from '../mods/flock/summary.js';
+import { limitIn, linesOf, startOf, summaryOf } from '../mods/flock/summary.js';
 
 const RULE = '─'.repeat(60);
 const INPUT = [
@@ -558,4 +558,10 @@ describe('a usage limit that stopped the agent', () => {
     messages.tick(2 * HOUR);
     assert.equal(messages.limitOf('t1'), null);
   });
+});
+
+test('a text is never cut in the middle of an emoji', () => {
+  assert.equal(startOf('abc😀', 4), 'abc');
+  assert.equal(startOf('abc😀', 5), 'abc😀');
+  assert.equal(startOf('ab cd', 3), 'ab');
 });

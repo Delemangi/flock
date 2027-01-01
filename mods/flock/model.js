@@ -504,6 +504,17 @@ const buildGroups = (rows, view, context) => {
   });
 };
 
+// The id of every group `rows` make, drawn or not.
+const groupIdsOf = (rows, view, offline) =>
+  view.group === 'none'
+    ? []
+    : bucket(rows, view.group, offline).flatMap((group) => {
+        const id = `${view.group}:${group.key}`;
+        const inner =
+          view.inner === 'none' ? [] : bucket(group.rows, view.inner);
+        return [id, ...inner.map((sub) => `${id}/${view.inner}:${sub.key}`)];
+      });
+
 const levels = (view) => new Set([view.group, view.inner]);
 
 const isSame = (a, b) =>
@@ -818,6 +829,11 @@ export const arrange = ({
       .filter((row) => row.freed && rowStatus(row) === 'idle')
       .toSorted((x, y) => freeOf(x.agent) - freeOf(y.agent))
       .map((row) => row.agent.address),
+    groupIds: groupIdsOf(
+      own.filter((row) => !row.agent.pinned),
+      view,
+      view.group === 'machine' ? offline : [],
+    ),
     groups,
     hidden: rows.filter((row) => !kept.includes(row)).length,
     machines: machineList(

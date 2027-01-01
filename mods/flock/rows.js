@@ -12,6 +12,7 @@ import {
   rowStatus,
   STATUS_NAMES,
 } from './model.js';
+import { startOf } from './summary.js';
 import { programIcon, statusMark } from './widgets.js';
 
 // The helper Flock last peeked at. Module scope is shared by every copy.
@@ -50,7 +51,7 @@ const HELPER_NEWS = {
 // A tooltip is one line, however long.
 const MOST_SAID = 110;
 const cut = (text) =>
-  text.length > MOST_SAID ? `${text.slice(0, MOST_SAID - 1).trimEnd()}…` : text;
+  text.length > MOST_SAID ? `${startOf(text, MOST_SAID - 1)}…` : text;
 
 // A row's tooltip: what it is, its own title when the row has another name,
 // the usage limit that stopped it, what it last said, its branch, its status and for how long, and what its mark
