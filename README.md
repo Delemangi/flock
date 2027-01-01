@@ -106,15 +106,15 @@ remembered.
 
 ## Palette
 
-| Command                                         | Does                                                |
-| ----------------------------------------------- | --------------------------------------------------- |
-| Flock                                           | opens the dialog to put Flock in, or take it out    |
+| Command                                         | Does                                                                                      |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Flock                                           | opens the dialog to put Flock in, or take it out                                          |
 | Go to the next agent that needs you or finished | goes to those that need you, then the finished ones, then those whose usage limit is over |
-| Pin or unpin this agent                         | keeps the agent you're on at the top, or not        |
-| Put this agent away                             | takes the tab you're on off the list and goes on    |
-| Filter agents                                   | opens the search box (again: puts it away)          |
-| Show or hide idle agents                        | toggles the Idle chip                               |
-| Group and order agents                          | opens the view menu (again: closes it)              |
+| Pin or unpin this agent                         | keeps the agent you're on at the top, or not                                              |
+| Put this agent away                             | takes the tab you're on off the list and goes on                                          |
+| Filter agents                                   | opens the search box (again: puts it away)                                                |
+| Show or hide idle agents                        | toggles the Idle chip                                                                     |
+| Group and order agents                          | opens the view menu (again: closes it)                                                    |
 
 Herdr unloads Flock while the sidebar is hidden, so these work only while it is
 shown or folded to its rail.
