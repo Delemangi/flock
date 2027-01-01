@@ -2,7 +2,7 @@
 // (machine, then space by default), each group's counts and each row's text.
 // Free of Herdr imports so the Node tests can load it.
 
-export const RANK = { blocked: 4, done: 3, idle: 1, working: 2 };
+const RANK = { blocked: 4, done: 3, idle: 1, working: 2 };
 export const STATUSES = ['blocked', 'done', 'working', 'idle'];
 export const STATUS_NAMES = {
   blocked: 'Needs you',
@@ -33,9 +33,9 @@ export const TUCKS = [
   { id: '1d', label: 'After a day', ms: 86_400_000 },
 ];
 
-export const LOCAL_NAME = 'This computer';
+const LOCAL_NAME = 'This computer';
 
-export const DEFAULT_VIEW = {
+const DEFAULT_VIEW = {
   chips: true,
   group: 'machine',
   helpers: true,

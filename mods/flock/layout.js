@@ -4,7 +4,7 @@
 // replaced in its props, so it can be put back exactly. Free of Herdr imports
 // so the Node tests can load it.
 
-export const MOD = 'flock';
+const MOD = 'flock';
 
 const childrenOf = (node) => [
   ...(Array.isArray(node?.children) ? node.children : []),

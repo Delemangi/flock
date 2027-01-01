@@ -25,7 +25,7 @@ import {
 import { peekAt } from './rows.js';
 import { icon } from './widgets.js';
 
-export const VIEW_KEY = 'flock.view';
+const VIEW_KEY = 'flock.view';
 export const FOLD_KEY = 'flock.fold';
 
 export const zoomOf = () => Number(settings()?.zoom) || 1;
@@ -43,7 +43,7 @@ export const setView = (patch) =>
   setShared(VIEW_KEY, storedView({ ...shared(VIEW_KEY), ...patch }));
 
 // Every copy folds or unfolds all its groups once it sees a newer request.
-export const foldAll = (open) => setShared(FOLD_KEY, { at: Date.now(), open });
+const foldAll = (open) => setShared(FOLD_KEY, { at: Date.now(), open });
 
 // Puts a tab away, or brings it back. Herdr brings it back by itself when it is
 // shown, or when an agent in it finishes or needs the person.
@@ -79,6 +79,18 @@ const item = (t, { iconName = null, id, label, on = false, onClick }) =>
     )
     .child(div().flex_1().truncate().child(label))
     .when(on, (el) => el.child(icon('check', 13).text_color(t.foreground)));
+
+const foldItem = (t, isOpen) =>
+  item(t, {
+    iconName: isOpen ? 'chevron-down' : 'chevron-right',
+    id: isOpen ? 'unfold-all' : 'fold-all',
+    label: isOpen ? 'Unfold every group' : 'Fold every group',
+    onClick: () => {
+      foldAll(isOpen);
+      close();
+    },
+  });
+const foldItems = (t) => [foldItem(t, false), foldItem(t, true)];
 
 const choices = (t, { current, key, list, set }) =>
   list.map((choice) =>
@@ -206,28 +218,7 @@ export const viewMenu = (t) => {
         onClick: () => setView({ chips: !v.chips }),
       }),
     )
-    .child(
-      item(t, {
-        iconName: 'chevron-right',
-        id: 'fold-all',
-        label: 'Fold every group',
-        onClick: () => {
-          foldAll(false);
-          close();
-        },
-      }),
-    )
-    .child(
-      item(t, {
-        iconName: 'chevron-down',
-        id: 'unfold-all',
-        label: 'Unfold every group',
-        onClick: () => {
-          foldAll(true);
-          close();
-        },
-      }),
-    );
+    .children(foldItems(t));
 };
 
 // Whether a menu offers the machine filters: with one machine there is nothing
@@ -364,28 +355,5 @@ export const rowMenu = (t) => {
 
 export const groupMenu = (t) => {
   const p = props();
-  return panel(t)
-    .children(machineItems(t, p))
-    .child(
-      item(t, {
-        iconName: 'chevron-right',
-        id: 'fold-all',
-        label: 'Fold every group',
-        onClick: () => {
-          foldAll(false);
-          close();
-        },
-      }),
-    )
-    .child(
-      item(t, {
-        iconName: 'chevron-down',
-        id: 'unfold-all',
-        label: 'Unfold every group',
-        onClick: () => {
-          foldAll(true);
-          close();
-        },
-      }),
-    );
+  return panel(t).children(machineItems(t, p)).children(foldItems(t));
 };
