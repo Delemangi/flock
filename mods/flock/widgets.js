@@ -5,7 +5,7 @@ import { div, image, svg } from 'gpui-kit';
 import { withAlpha } from './color.js';
 
 // Herdr's own interface icons, shipped with its workspace-chrome mod.
-export const ICONS = 'mods/workspace-chrome';
+const ICONS = 'mods/workspace-chrome';
 export const icon = (name, size = 13) =>
   svg(`${ICONS}/${name}.svg`).size(size).flex_none();
 

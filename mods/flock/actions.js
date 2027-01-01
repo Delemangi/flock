@@ -13,7 +13,7 @@ import {
 const SWITCH_WAIT_MS = 3_000;
 const SWITCH_STEP_MS = 100;
 
-export const shownLayout = () => String(shared('layout') ?? '');
+const shownLayout = () => String(shared('layout') ?? '');
 
 const waitFor = async (later, test) => {
   for (let waited = 0; waited < SWITCH_WAIT_MS; waited += SWITCH_STEP_MS) {
