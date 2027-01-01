@@ -181,6 +181,71 @@ describe('the list', () => {
   });
 });
 
+// A line of a terminal's screen.
+const lineOf = (text) => ({
+  cells: Array.from(text, (one) => ({ text: one === ' ' ? '' : one })),
+  wrapped: false,
+});
+const goOnTo = (address, active) => {
+  herdr.active = active;
+  herdr.focused = {
+    pane: `p-${address}`,
+    tab: `t-${address}`,
+    terminal: address,
+  };
+};
+
+describe('an agent whose usage limit is over', () => {
+  const RULE = '─'.repeat(60);
+  const screenOf = (at) => {
+    const clock = new Date(at);
+    const hour = clock.getHours();
+    const time = `${hour % 12 || 12}:${String(clock.getMinutes()).padStart(2, '0')}${hour < 12 ? 'am' : 'pm'}`;
+    return [
+      '❯ Fix the login',
+      '',
+      `  ⎿  You've hit your 5-hour limit · resets ${time} (Europe/Skopje)`,
+      '',
+      RULE,
+      '❯ ',
+      RULE,
+    ].map((line) => lineOf(line));
+  };
+  const withLimit = (overAt) => {
+    const since = START - 300 * MINUTE;
+    herdr.agents = [agent('a', { since }), agent('b', { since }), agent('c')];
+    herdr.screens = { a: screenOf(overAt) };
+    const view = open();
+    view.render();
+    for (let i = 0; i < 3; i += 1) view.messages.tick(Date.now());
+    return view;
+  };
+  test('comes back into view, and next goes to it once', async () => {
+    const view = withLimit(START - 120 * MINUTE);
+    assert.deepEqual(rowsOf(view), ['a-a', 'a-c']);
+    await command('flock.next');
+    assert.deepEqual(herdr.ran, [['agent.focus', { terminal: 'a' }]]);
+    goOnTo('a', false);
+    view.render();
+    assert.deepEqual(view.result.freed, ['a']);
+    goOnTo('a', true);
+    view.render();
+    // Not as one that just finished.
+    assert.equal(view.held, null);
+    assert.deepEqual(rowsOf(view), ['a-a', 'a-c']);
+    view.render();
+    assert.deepEqual(view.result.freed, []);
+    goOnTo('c', true);
+    assert.deepEqual(rowsOf(view), ['a-a', 'a-c']);
+  });
+
+  test('stays out of the way until then', () => {
+    const view = withLimit(START + 120 * MINUTE);
+    assert.deepEqual(rowsOf(view), ['a-c']);
+    assert.deepEqual(view.result.freed, []);
+  });
+});
+
 describe('two panes', () => {
   test("keep each other's saved folds", () => {
     const [one, two] = openBoth();

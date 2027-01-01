@@ -437,6 +437,7 @@ const finishRows = (rows, view, { now, places }) => {
   for (const row of sorted) {
     const quiet =
       tuckMs !== null &&
+      !row.freed &&
       row.agent.status === 'idle' &&
       row.rank <= RANK.idle &&
       row.since !== null &&
@@ -575,12 +576,18 @@ const onlyHelper = (helpers, on) =>
     .filter((h) => h.terminal.address === on)
     .map((h) => ({ ...h, lines: ['end'] }));
 
+// Whether an agent that a usage limit stopped can go on since `free` (null: it
+// can't yet, or none did) without the person having looked at it after that.
+export const isFreed = (free, viewed) =>
+  free !== null && (viewed === null || viewed === undefined || viewed < free);
+
 // Each agent as a row, with its helpers and its urgency: its own status, or a
 // helper's when that is more urgent (a helper's "done" is no news). `nested`:
 // a helper with a pane of its own, which an agent's tree has too.
 const toRows = ({
   aboutOf,
   agents,
+  freeOf,
   held,
   on,
   sinceOf,
@@ -610,6 +617,8 @@ const toRows = ({
     return {
       about: aboutOf(agent),
       agent,
+      // Its usage limit is over, and the person hasn't been to it since.
+      freed: isFreed(freeOf(agent), viewedOf(agent)),
       // Still grouped as finished, though looked at.
       held: agent.address === held,
       // With helpers switched off, only the one the person is on.
@@ -711,12 +720,15 @@ const machineList = (agents, offline) => {
 //   search looks through);
 //   needing: every address that needs the person, in the order drawn without
 //   filters; finished: the finished agents not looked at yet, the longest
+//   waiting first; freed: the idle ones whose usage limit is over and not
+//   looked at since (`freeOf`: since when one can go on, or null), the longest
 //   waiting first; away: the rows put away with their tab; counts / machines:
 //   what the filter chips offer; hidden: rows filtered out.
 export const arrange = ({
   aboutOf = () => '',
   agents = [],
   away = new Set(),
+  freeOf = () => null,
   held = null,
   now = Date.now(),
   offline = [],
@@ -739,6 +751,7 @@ export const arrange = ({
   const all = toRows({
     aboutOf,
     agents,
+    freeOf,
     held,
     on,
     sinceOf,
@@ -785,6 +798,10 @@ export const arrange = ({
       .filter((row) => row.agent.status === 'done')
       .toSorted((x, y) => -COMPARE.recent(x, y))
       .map((row) => row.agent.address),
+    freed: rows
+      .filter((row) => row.freed && rowStatus(row) === 'idle')
+      .toSorted((x, y) => freeOf(x.agent) - freeOf(y.agent))
+      .map((row) => row.agent.address),
     groups,
     hidden: rows.filter((row) => !kept.includes(row)).length,
     machines: machineList(
@@ -826,10 +843,11 @@ export const markStatus = (row, shown) => {
 
 // Where "next" goes from `current`: to an agent that needs the person and
 // that "next" hasn't been to yet (`seen`), then to such finished ones, the
-// longest waiting first, then around those that still need them. A filter or a
+// longest waiting first, and ones whose usage limit is over, then around those
+// that still need them. A filter or a
 // search leaves none out; helpers count, by their own address. Null when none.
 export const nextToSee = (
-  { finished = [], needing },
+  { finished = [], freed = [], needing },
   current = null,
   seen = new Set(),
 ) => {
@@ -838,7 +856,9 @@ export const nextToSee = (
     ...needing.slice(at + 1),
     ...needing.slice(0, Math.max(at, 0)),
   ];
-  const unseen = finished.filter((address) => !seen.has(address));
+  const unseen = [...finished, ...freed].filter(
+    (address) => !seen.has(address),
+  );
   return (
     others.find((address) => !seen.has(address)) ??
     unseen.find((address) => address !== current) ??

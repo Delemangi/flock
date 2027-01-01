@@ -144,7 +144,8 @@ export const agentRow = (flock, ctx, row, depth) => {
   const { agent } = row;
   const mark = markStatus(row, flock.helpersOf(row));
   const idle = mark === 'idle' && !row.here;
-  const stale = idle && row.since !== null && now - row.since > STALE_MS;
+  const stale =
+    idle && !row.freed && row.since !== null && now - row.since > STALE_MS;
   // A helper without a pane can't be pinned or put away.
   const isHovered = flock.hovered === agent.address && Boolean(agent.pane);
   const picked = ctx.picked === agent.address;

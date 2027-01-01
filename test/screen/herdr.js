@@ -4,6 +4,7 @@ export const herdr = {};
 
 export const reset = () => {
   Object.assign(herdr, {
+    active: true,
     agents: [],
     closed: [],
     focused: null,
@@ -15,6 +16,7 @@ export const reset = () => {
     panes: [],
     props: {},
     ran: [],
+    screens: {},
     shared: {},
     spaces: [],
     terminals: [],
@@ -56,10 +58,15 @@ export const setShared = (key, value) => {
   herdr.shared[key] = value;
 };
 export const spaces = () => herdr.spaces;
-export const terminalRows = () => null;
+export const terminalRows = (address, from, count) => {
+  const rows = herdr.screens[address];
+  return rows
+    ? { rows: rows.slice(from, from + count), total: rows.length }
+    : null;
+};
 export const terminals = () =>
   herdr.terminals.map((terminal) => ({ ...terminal }));
 // Every color is its own name.
 export const theme = () =>
   new Proxy({}, { get: (_target, name) => `#${String(name)}` });
-export const window = () => ({ visible: true });
+export const window = () => ({ active: herdr.active, visible: true });

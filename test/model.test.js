@@ -734,6 +734,13 @@ test('the folded sidebar parts pinned agents and machines', () => {
   assert.equal(parts({ group: 'program' }).length, 2);
 });
 
+// The agents a machine shows outside its idle row.
+const inView = (result) =>
+  result.groups
+    .flatMap((group) => group.children.flatMap((child) => child.rows))
+    .map((row) => row.agent.address)
+    .toSorted();
+
 describe('next, pinned and put away', () => {
   test('next: those that need you, then the finished ones, then around', () => {
     const agents = [
@@ -756,6 +763,32 @@ describe('next, pinned and put away', () => {
     assert.equal(went.slice(0, 2).toSorted().join(' '), 't1 t3');
     assert.deepEqual(went.slice(2, 4), ['t4', 't2']);
     assert.equal(went.slice(4).toSorted().join(' '), 't1 t3');
+  });
+
+  test('one whose usage limit is over stays in view until looked at', () => {
+    const agents = ['t1', 't2', 't3', 't4'].map((id) =>
+      agent(id, { since: NOW - 30 * HOUR, status: 'idle' }),
+    );
+    agents.push(agent('t5', { status: 'done' }));
+    const free = { t2: NOW - 3 * HOUR, t3: NOW - 9 * HOUR, t4: NOW - HOUR };
+    const viewed = { t4: NOW - 2 * HOUR };
+    const at = (now) =>
+      arrange({
+        agents,
+        freeOf: (a) => free[a.address] ?? null,
+        now,
+        viewedOf: (a) => viewed[a.address] ?? null,
+      });
+    // The longest waiting first, after the finished ones.
+    assert.deepEqual(at(NOW).freed, ['t3', 't2', 't4']);
+    assert.deepEqual(inView(at(NOW)), ['t2', 't3', 't4', 't5']);
+    assert.equal(nextToSee(at(NOW)), 't5');
+    assert.equal(nextToSee(at(NOW), 't5', new Set(['t5'])), 't3');
+    // Once looked at, as any idle one.
+    viewed.t3 = NOW;
+    assert.deepEqual(at(NOW).freed, ['t2', 't4']);
+    assert.deepEqual(inView(at(NOW)), ['t2', 't3', 't4', 't5']);
+    assert.deepEqual(inView(at(NOW + 2 * HOUR)), ['t2', 't4', 't5']);
   });
 
   test('pinned agents keep their places, whatever their status', () => {
