@@ -9,15 +9,15 @@ import {
   realpathSync,
   rmSync,
 } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
+
+import { checkHint, findAppHome } from './app-home.js';
 
 const NAME = 'flock';
 const SOURCE = path.join(import.meta.dirname, '..', 'mods', NAME);
 const SKIPPED = new Set(['.error', 'gpui-kit.d.ts', 'jsconfig.json']);
 
-const appHome =
-  process.env.HERDR_APP_HOME || path.join(os.homedir(), '.config', 'herdr-app');
+const { appHome, platform } = findAppHome();
 const target = path.join(appHome, 'mods', NAME);
 
 const copyMod = () => {
@@ -37,7 +37,7 @@ const copyMod = () => {
   }
 
   process.stdout.write(
-    `Installed to ${target}\nRun: herdr-app check "${target}"\nThen open "Flock" from the command palette and choose "Use Flock for the Agents pane".\n`,
+    `Installed to ${target}\n${checkHint(target, platform)}\nThen open "Flock" from the command palette and choose "Use Flock for the Agents pane".\n`,
   );
 };
 
