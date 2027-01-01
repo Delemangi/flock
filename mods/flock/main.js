@@ -510,10 +510,11 @@ export default class Flock extends View {
   // A finished helper without a pane turns idle once looked at, as Herdr does
   // for agents with one.
   lookAt(lone, now) {
+    const isActive = Boolean(appWindow()?.active);
     const finished = lone.filter((agent) => agent.status === 'done');
     for (const agent of finished) {
       const entry = this.seen[agent.address];
-      if (agent.focused && !entry.looked) {
+      if (isActive && agent.focused && !entry.looked) {
         entry.looked = true;
         // So it stays in place, as one Herdr turned idle does (stampOf).
         entry.viewed = now;
@@ -591,7 +592,7 @@ export default class Flock extends View {
     const target =
       nextToSee(
         {
-          finished: others(finished),
+          finished: others(finished).filter((address) => !helpers.has(address)),
           freed: others(freed),
           needing: others(needing),
         },
