@@ -59,7 +59,7 @@ and keeps many agents on many machines easy to tell apart:
   started from a plain terminal, not by an agent, gets a row of its own.
 
 The order Flock draws is the order Herdr's "next agent" and "previous agent"
-keys follow. On a sidebar folded to its rail, Flock shows each agent's icon
+keys follow, the pinned agents first. On a sidebar folded to its rail, Flock shows each agent's icon
 and status, with a line after the pinned ones and, grouped by machine, between
 machines.
 

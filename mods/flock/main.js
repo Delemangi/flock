@@ -61,6 +61,9 @@ import { countMarks, icon, iconButton } from './widgets.js';
 // Narrower than this (a sidebar folded to its rail) only icons and marks fit.
 const NARROW_PX = 150;
 // Commands come as "flock.<command>".
+// The command carried out last, when and by which pane: they share this module.
+const lastCommand = { at: 0, by: null, name: null };
+const SAME_COMMAND_MS = 300;
 const COMMAND_PREFIX = /^flock[.:]/u;
 // Times on the rows say minutes at most, so a redraw a minute is enough.
 const REDRAW_MS = 60_000;
@@ -435,7 +438,8 @@ export default class Flock extends View {
         return;
       }
       void listen(later);
-      this.command(String(command).replace(COMMAND_PREFIX, ''));
+      const name = String(command).replace(COMMAND_PREFIX, '');
+      if (!this.isTaken(name)) this.command(name);
       later.notify();
     };
     cx.spawn(listen);
@@ -448,6 +452,17 @@ export default class Flock extends View {
 
   isNarrow() {
     return this.width !== null && this.width / zoomOf() < NARROW_PX;
+  }
+
+  // Herdr gives a command to every Flock pane on screen: whether another one
+  // has just carried it out. This one carries it out otherwise.
+  isTaken(name) {
+    const now = Date.now();
+    const isSame =
+      lastCommand.name === name && now - lastCommand.at < SAME_COMMAND_MS;
+    if (isSame && lastCommand.by !== this) return true;
+    Object.assign(lastCommand, { at: now, by: this, name });
+    return false;
   }
 
   jumpTo(target) {

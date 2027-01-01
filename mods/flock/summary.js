@@ -22,8 +22,9 @@ const MESSAGE = /^[●•⏺]\s+/u;
 const LIST_ITEM = /^(?:[-*]|\d+[.)])\s+/u;
 // A line that starts a block, whatever is above it.
 const STARTS = /^(?:[●•⏺※↳∷✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
-// The output of a tool, which makes the block above it that tool's.
-const OUTPUT = /^[⎿└]/u;
+// The output of a tool, or the rest of a long command in Codex, which makes the
+// block above it that tool's.
+const OUTPUT = /^[⎿└│]/u;
 const NOISE = [
   // Tables, boxes, tool calls and headings.
   /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿∷→←$✱⚙%~#]/u,
@@ -228,8 +229,10 @@ const RESUMES = /set to continue automatically/iu;
 const IS_RESET = /limit reset ·|available again/iu;
 // A command of Claude Code's own ("❯ /usage") doesn't set the agent going.
 const COMMAND = /^❯\s+\//u;
+// Claude Code's own question can come after the notice.
+const SURVEY = /How is Claude doing this session/u;
 const goesOn = ({ kind, text }) =>
-  MESSAGE.test(text) ||
+  (MESSAGE.test(text) && !SURVEY.test(text)) ||
   IS_RESET.test(text) ||
   (kind === 'person' && !COMMAND.test(text));
 
