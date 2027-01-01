@@ -22,9 +22,13 @@ const MESSAGE = /^[●•⏺]\s+/u;
 const LIST_ITEM = /^(?:[-*]|\d+[.)])\s+/u;
 // A line that starts a block, whatever is above it.
 const STARTS = /^(?:[●•⏺※↳∷✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
-// The output of a tool, or the rest of a long command in Codex, which makes the
-// block above it that tool's.
-const OUTPUT = /^[⎿└│]/u;
+// The output of a tool, which makes the block above it that tool's.
+const OUTPUT = /^[⎿└]/u;
+// A command in Codex, whose further lines start with a "│". Under a message that
+// is a quote or a table.
+const COMMAND_RUN = /^•\s+(?:Ran|Running|You ran) /u;
+const isToolPart = (text, next) =>
+  OUTPUT.test(next) || (next.startsWith('│') && COMMAND_RUN.test(text));
 const NOISE = [
   // Tables, boxes, tool calls and headings.
   /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿∷→←$✱⚙%~#]/u,
@@ -112,7 +116,7 @@ const kindOf = (text, next) => {
   if (INPUT.test(text) || BOX.test(text)) return 'person';
   if (NOISE.some((noise) => noise.test(text))) return 'noise';
   if (MESSAGE.test(text)) {
-    return next && OUTPUT.test(next) ? 'noise' : 'message';
+    return next && isToolPart(text, next) ? 'noise' : 'message';
   }
   return LIST_ITEM.test(text) ? 'item' : 'text';
 };

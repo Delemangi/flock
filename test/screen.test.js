@@ -248,6 +248,20 @@ describe('an agent whose usage limit is over', () => {
   });
 });
 
+test("putting an agent away doesn't go to its helper", async () => {
+  herdr.agents = [agent('a'), agent('h'), agent('z')];
+  herdr.terminals = [
+    { address: 'a', state: 'live' },
+    { address: 'h', parent: 'a', state: 'live' },
+  ];
+  herdr.focused = { pane: 'p-a', tab: 't-a', terminal: 'a' };
+  const view = open();
+  view.render();
+  assert.deepEqual(herdr.order, ['a', 'h', 'z']);
+  await command('flock.away');
+  assert.deepEqual(herdr.ran.at(-1), ['agent.focus', { terminal: 'z' }]);
+});
+
 describe('two panes', () => {
   test('carry a command out once', async () => {
     const panes = openBoth();

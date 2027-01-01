@@ -46,6 +46,7 @@ import {
   countStatuses,
   flatRows,
   focusedRows,
+  helperTree,
   isAtAgent,
   isFreed,
   loneHelpers,
@@ -564,6 +565,13 @@ export default class Flock extends View {
     );
     const others = (list) => list.filter((address) => !inTab.has(address));
     const { finished, freed, needing, order } = this.result;
+    // Nor a helper of one of them: it shows under it, which would bring it back.
+    const live = terminals();
+    const helpers = new Set(
+      [...inTab]
+        .flatMap((address) => helperTree(live, address))
+        .map((h) => h.terminal.address),
+    );
     const target =
       nextToSee(
         {
@@ -573,7 +581,7 @@ export default class Flock extends View {
         },
         null,
         this.visited,
-      ) ?? others(order)[0];
+      ) ?? others(order).find((address) => !helpers.has(address));
     if (target) this.jumpTo(target);
   }
 

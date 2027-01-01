@@ -107,6 +107,18 @@ describe('what a finished agent last said', () => {
     assert.equal(textOf(lines), 'I will look at the log first.');
   });
 
+  test('a quote under a message leaves it one', () => {
+    const SAID = 'The build fails because the key is missing.';
+    const lines = [
+      `• ${SAID}`,
+      '',
+      '│ Error: key not found',
+      '',
+      '› Ask Codex',
+    ];
+    assert.equal(textOf(['› Why?', '', ...lines]), SAID);
+  });
+
   test("Codex's recap and OpenCode's last paragraph", () => {
     assert.equal(
       textOf([
