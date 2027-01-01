@@ -751,6 +751,13 @@ const keyOrder = (pinned, drawn, all) => {
   ];
 };
 
+// The helpers with a pane and no row of their own that stopped with a question.
+// Another finished one is no news: its agent takes it from there.
+const askingHelpers = (all, away) =>
+  all.filter(
+    (row) => row.nested && !row.agent.pinned && row.asks && !isAway(row, away),
+  );
+
 // Everything the pane draws, from Herdr's agents(), panes() and terminals(),
 // `on`, the terminal the person is on, and `offline`, the names of machines
 // Herdr can't reach:
@@ -765,9 +772,10 @@ const keyOrder = (pinned, drawn, all) => {
 //   search looks through; `asksOf`: whether an agent's last words were a
 //   question);
 //   needing: every address that needs the person, in the order drawn without
-//   filters; finished: the finished agents not looked at yet, those that
-//   ask something before the others, each the longest waiting first; freed: the idle ones whose usage limit is over and not
-//   looked at since (`freeOf`: since when one can go on, or null), the longest
+//   filters; finished: the finished agents not looked at yet, and the helpers
+//   among them that ask something (askingHelpers), those that ask before the
+//   others, each the longest waiting first; freed: the idle ones whose usage
+//   limit is over and not looked at since (`freeOf`: since when one can go on, or null), the longest
 //   waiting first; away: the rows put away with their tab; counts / machines:
 //   what the filter chips offer; hidden: rows filtered out.
 export const arrange = ({
@@ -842,7 +850,7 @@ export const arrange = ({
       .toSorted(COMPARE.recent)
       .map((row) => withText(row, { group: 'none', inner: 'none' })),
     counts: countStatuses(rows),
-    finished: rows
+    finished: [...rows, ...askingHelpers(all, away)]
       .filter((row) => row.agent.status === 'done')
       .toSorted(
         (x, y) => Number(y.asks) - Number(x.asks) || -COMPARE.recent(x, y),

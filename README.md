@@ -14,7 +14,7 @@ and keeps many agents on many machines easy to tell apart:
   recap or its last message.
 - **Waiting for your answer.** An agent that stopped with a question ("Shall I
   merge it?") has a "?" in place of its dot, blue until you look at it and gray
-  after, until it works again. "Next" goes to those before the other finished
+  after, until it works again. "Next" goes to those, helpers too, before the other finished
   ones, a row of collapsed agents counts them, and searching "question" finds them all.
 - **Out of usage.** A Claude Code agent that a usage limit stopped says "limit
   21:40" (or the day) in amber in place of its time, and "limit over" once you

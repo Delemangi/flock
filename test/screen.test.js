@@ -49,7 +49,7 @@ const agent = (address, fields = {}) => ({
 });
 
 // A helper running in a plain terminal, with no pane of its own.
-const withLoneHelper = (status) => {
+const withLoneHelper = () => {
   herdr.spaces = [
     { id: 's1', name: 'proj', tabs: [{ id: 'tsh', index: 9, name: '9' }] },
   ];
@@ -61,7 +61,7 @@ const withLoneHelper = (status) => {
       name: 'job',
       parent: 'sh',
       state: 'live',
-      status,
+      status: 'done',
       status_ms: Date.now() - 120 * MINUTE,
     },
   ];
@@ -139,7 +139,7 @@ describe('the list', () => {
       agent('x', { since: START - 10 * MINUTE }),
       agent('y', { since: START - 30 * MINUTE }),
     ];
-    withLoneHelper('done');
+    withLoneHelper();
     const view = open();
     const before = rowsOf(view);
     assert.ok(before.includes('a-job'));
@@ -151,6 +151,18 @@ describe('the list', () => {
     // Nor is it collapsed as long idle once the person goes on.
     herdr.focused = { pane: 'p-x', tab: 't-x', terminal: 'x' };
     assert.deepEqual(rowsOf(view).toSorted(), before.toSorted());
+  });
+
+  test('a helper that finished behind another window is not seen yet', () => {
+    withLoneHelper();
+    herdr.active = false;
+    herdr.focused = { pane: null, tab: 'tsh', terminal: 'job' };
+    const view = open();
+    view.render();
+    assert.deepEqual(view.result.finished, ['job']);
+    herdr.active = true;
+    view.render();
+    assert.deepEqual(view.result.finished, []);
   });
 
   test('the heading counts agents, not the rows a helper lifted', () => {
@@ -345,6 +357,21 @@ describe('an agent that stopped with a question', () => {
       { address: 'b', name: 'helper', parent: 'a', state: 'live' },
     ];
     assert.match(textOfRow(view, 'h-b'), ASKING);
+  });
+
+  test('next goes to a helper that asks, not to one that only finished', () => {
+    const view = withAgents(START - 2 * MINUTE, 'done');
+    herdr.agents[0].status = 'working';
+    herdr.agents.push(agent('d', { status: 'done' }));
+    herdr.terminals = ['b', 'd'].map((address) => ({
+      address,
+      parent: 'a',
+      state: 'live',
+    }));
+    view.render();
+    assert.deepEqual(view.result.finished, ['b']);
+    click(view.render(), 'flock-needing');
+    assert.deepEqual(herdr.ran, [[FOCUS, { terminal: 'b' }]]);
   });
 
   test('is counted while it is out of the way', () => {
