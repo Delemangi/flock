@@ -18,25 +18,26 @@ export const programIcon = (program, size, color) => {
 };
 
 // A status as a small mark: a spinner, "!", a filled dot for done, a ring
-// for idle. Each sits centered in the same 14 px box, so marks line up in
+// for idle, or "?" for either when it stopped with a question (`asks`). Each sits centered in the same 14 px box, so marks line up in
 // one column whatever the status.
-const markOf = (t, status) => {
+const letterMark = (letter, color) =>
+  div()
+    .size(14)
+    .rounded(4)
+    .bg(withAlpha(color, 0.15))
+    .text_size(10.5)
+    .font_bold()
+    .text_color(color)
+    .flex()
+    .items_center()
+    .justify_center()
+    .child(letter);
+const markOf = (t, status, asks) => {
   if (status === 'working') {
     return icon('spinner', 12).text_color(t.working).spin(900);
   }
-  if (status === 'blocked') {
-    return div()
-      .size(14)
-      .rounded(4)
-      .bg(withAlpha(t.blocked, 0.15))
-      .text_size(10.5)
-      .font_bold()
-      .text_color(t.blocked)
-      .flex()
-      .items_center()
-      .justify_center()
-      .child('!');
-  }
+  if (status === 'blocked') return letterMark('!', t.blocked);
+  if (asks) return letterMark('?', status === 'done' ? t.done : t.muted);
   return status === 'done'
     ? div().size(7).rounded(4).bg(t.done)
     : div()
@@ -46,14 +47,14 @@ const markOf = (t, status) => {
         .border_color(t.idle ?? t.dim);
 };
 
-export const statusMark = (t, status) =>
+export const statusMark = (t, status, asks = false) =>
   div()
     .size(14)
     .flex_none()
     .flex()
     .items_center()
     .justify_center()
-    .child(markOf(t, status));
+    .child(markOf(t, status, asks));
 
 // A group's counts at a glance: how many need you, work, or finished. Each
 // number comes before its mark, so the last mark lines up with the rows'
@@ -65,6 +66,17 @@ const countMark = (t, status, count) =>
     .text_color(t[status])
     .child(String(count))
     .child(statusMark(t, status));
+
+// How many of the agents out of the way ask something.
+export const askCount = (t, count) =>
+  hFlex()
+    .flex_none()
+    .gap(3)
+    .items_center()
+    .text_size(10.5)
+    .text_color(t.muted)
+    .child(String(count))
+    .child(statusMark(t, 'idle', true));
 
 export const countMarks = (t, counts) =>
   hFlex()

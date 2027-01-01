@@ -110,7 +110,7 @@ export const railRows = (ctx, result) => {
             .text_color(t.muted)
             .child(String(i + 1)),
       )
-      .child(statusMark(t, rowStatus(row)));
+      .child(statusMark(t, rowStatus(row), row.asks));
     ctx.drawn.set(agent.address, drawn);
     return starts.has(row) ? [railLine(t), drawn] : [drawn];
   });

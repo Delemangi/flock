@@ -12,6 +12,10 @@ and keeps many agents on many machines easy to tell apart:
 - **Each row says what it's about**, on one line: the project, then the agent's
   title. Hover a row for the rest: its branch and the question it asks, its
   recap or its last message.
+- **Waiting for your answer.** An agent that stopped with a question ("Shall I
+  merge it?") has a "?" in place of its dot, blue until you look at it and gray
+  after, until it works again. "Next" goes to those before the other finished
+  ones, a row of collapsed agents counts them, and searching "question" finds them all.
 - **Out of usage.** A Claude Code agent that a usage limit stopped says "limit
   21:40" (or the day) in amber in place of its time, and "limit over" once you
   can tell it to go on. From then it stays in view, however long it was idle,
@@ -35,7 +39,7 @@ and keeps many agents on many machines easy to tell apart:
   moves it; grouped by status, a finished one goes to Idle once you go on. The heading says how many agents need
   you, or else how many finished; click it, or run "Go to the next agent that
   needs you or finished" from the palette. It goes to those that need you, then
-  to the finished ones you haven't looked at, the longest waiting first, then
+  to the finished ones you haven't looked at, those with a question first, then
   to those whose usage limit is over, also
   those a filter hides. The list scrolls to the one you go to.
 - **Filters.** Chips for every status and each machine hide or show their rows.
