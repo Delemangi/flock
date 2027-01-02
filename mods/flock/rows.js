@@ -55,12 +55,12 @@ const cut = (text) =>
   text.length > MOST_SAID ? `${startOf(text, MOST_SAID - 1)}…` : text;
 
 // A row's tooltip: what it is, its own title when the row has another name,
-// the usage limit that stopped it, what it last said, its branch, its status and for how long, and what its mark
+// the usage limit or error that stopped it, what it last said, its branch, its status and for how long, and what its mark
 // says about a helper.
 export const rowTip = (
   { now },
   row,
-  { branch = null, limit = null, mark, said = null },
+  { branch = null, mark, said = null, stop = null },
 ) => {
   const { agent, since } = row;
   const title = agentTitle(agent);
@@ -68,7 +68,7 @@ export const rowTip = (
   return [
     row.name,
     title !== row.name && title,
-    limit?.tip,
+    stop?.tip,
     said && cut(said),
     agent.space_name,
     branch,

@@ -1,6 +1,7 @@
-// When an agent that ran out of usage can go on, from the words Claude Code
-// prints ("9:40pm", "Jan 1, 2027, 8pm", on a Mac "Jan 1, 2027 at 8pm"), and how
-// its row says so. Free of Herdr imports so the Node tests can load it.
+// When an agent that ran out of usage can go on, from the words it prints
+// (Claude Code's "9:40pm", "Jan 1, 2027, 8pm", on a Mac "Jan 1, 2027 at 8pm",
+// Codex's "Jan 1st, 2027 8:00 PM", OpenCode's "8:00 PM today"), and how its row
+// says so. Free of Herdr imports so the Node tests can load it.
 
 import { offsetOf } from './zones.js';
 
@@ -27,8 +28,15 @@ const MONTHS = [
   'Nov',
   'Dec',
 ];
-const WHEN =
-  /^(?:(?<month>[A-Z][a-z]{2}) (?<day>\d{1,2})(?:, (?<year>\d{4}))?(?:,| at) )?(?<hour>\d{1,2})(?::(?<minute>\d{2}))?(?<half>am|pm)$/u;
+const DAY =
+  /^(?<month>[A-Z][a-z]{2}) (?<day>\d{1,2})(?:nd|rd|st|th)?(?:, (?<year>\d{4}))?(?:,| at)? /u;
+const CLOCK =
+  /^(?<hour>\d{1,2})(?::(?<minute>\d{2}))? ?(?<half>[ap]m)(?: today)?$/iu;
+const partsOf = (words) => {
+  const day = DAY.exec(words);
+  const clock = CLOCK.exec(words.slice(day?.[0].length ?? 0));
+  return clock && { ...day?.groups, ...clock.groups };
+};
 
 // How far this machine's clock is ahead of UTC at a time.
 const hereAhead = (at) => -new Date(at).getTimezoneOffset() * MINUTE_MS;
@@ -39,9 +47,10 @@ const pad = (n) => String(n).padStart(2, '0');
 // next one after that. Null when they can't be read. `ahead` is how far the
 // clock they are of is ahead of UTC at a time; this machine's without it.
 export const resetAt = (words, stoppedAt, ahead = hereAhead) => {
-  const found = WHEN.exec(words)?.groups;
+  const found = words && partsOf(words);
   if (!found) return null;
-  const hour = (Number(found.hour) % 12) + (found.half === 'pm' ? 12 : 0);
+  const hour =
+    (Number(found.hour) % 12) + (found.half.toLowerCase() === 'pm' ? 12 : 0);
   // That clock's time, kept as if it were UTC.
   const stopped = stoppedAt + ahead(stoppedAt);
   const at = new Date(stopped);
@@ -102,7 +111,13 @@ export const freeAt = (limit, since) => {
   return limit.resumes ? at + RESUME_MS : at;
 };
 
-// What a row says of a limit (`limitIn`, summary.js): `short` in place of its
+// What a row says of an agent that an error cut off.
+export const CUT_OFF = {
+  short: 'cut off',
+  tip: 'Stopped by an error before it was done; tell it to go on',
+};
+
+// What a row says of a limit (`limitIn`, stops.js): `short` in place of its
 // time, `tip` on hover. Null without one.
 export const limitNote = (limit, { now, since }) => {
   if (!limit) return null;

@@ -27,6 +27,15 @@ test('the time a limit names, from when the agent stopped', () => {
     resetAt('Dec 31, 8pm', on(2_027, 0, 1, 9)),
     on(2_026, 11, 31, 20),
   );
+  // As Codex and OpenCode write them.
+  assert.equal(resetAt('9:40 PM', STOPPED), on(2_026, 11, 31, 21, 40));
+  assert.equal(
+    resetAt('Jan 3rd, 2027 2:54 AM', STOPPED),
+    on(2_027, 0, 3, 2, 54),
+  );
+  assert.equal(resetAt('9:40 PM today', STOPPED), on(2_026, 11, 31, 21, 40));
+  assert.equal(resetAt('Jan 2, 2:54 AM', STOPPED), on(2_027, 0, 2, 2, 54));
+  assert.equal(resetAt(null, STOPPED), null);
   assert.equal(resetAt('soon', STOPPED), null);
   assert.equal(resetAt('Foo 1, 8pm', STOPPED), null);
 });

@@ -16,13 +16,18 @@ and keeps many agents on many machines easy to tell apart:
   merge it?") has a "?" in place of its dot, blue until you look at it and gray
   after, until it works again. "Next" goes to those, helpers too, before the other finished
   ones, a row of collapsed agents counts them, and searching "question" finds them all.
-- **Out of usage.** A Claude Code agent that a usage limit stopped says "limit
+- **Out of usage.** A Claude Code, Codex or OpenCode agent that a usage limit stopped says "limit
   21:40" (or the day) in amber in place of its time, and "limit over" once you
   can tell it to go on. From then it stays in view, however long it was idle,
   and "next" goes to it, until you have been to it. Hover it to see whether it
   goes on by itself. The time
   is the one on this machine's clock; for a machine in a time zone Flock doesn't
-  know it is that machine's, and never says "limit over". Search "usage limit" to find them all.
+  know it is that machine's, and never says "limit over". Codex and OpenCode don't name their
+  time zone, so theirs counts as this machine's; one that gives no time says just "limit".
+  Search "usage limit" to find them all.
+- **Cut off.** An agent that an error stopped halfway (a lost connection, an overloaded
+  provider) says "cut off" in amber in place of its time until it goes on, and "next" goes to it
+  before the finished ones. Search "cut off" to find them all.
 - **The ones you need, at hand.** Pinned agents stay on top in the same order,
   numbered, so a key can go to each (see [Keys](#keys)).
 - **Put away.** The archive button on a row (or its menu, or a key) takes the
@@ -39,7 +44,8 @@ and keeps many agents on many machines easy to tell apart:
   moves it; grouped by status, a finished one goes to Idle once you go on. The heading says how many agents need
   you, or else how many finished; click it, or run "Go to the next agent that
   needs you or finished" from the palette. It goes to those that need you, then
-  to the finished ones you haven't looked at, those with a question first, then
+  to the finished ones you haven't looked at, those cut off first and then those
+  with a question, then
   to those whose usage limit is over, also
   those a filter hides. The list scrolls to the one you go to.
 - **Filters.** Chips for every status and each machine hide or show their rows.

@@ -18,10 +18,12 @@ const RULE = /^\s*[─━▔▁]{8}/u;
 const RECAP = /^[※↳]\s*recap:\s*/iu;
 const RECAP_HINT = '(turn off recaps in /config)';
 // What agents put before a message of their own.
-const MESSAGE = /^[●•⏺]\s+/u;
+export const MESSAGE = /^[●•⏺]\s+/u;
+// Codex's reminder after a limit.
+export const RESETS_HINT = /^•\s+You have \d+ usage limit resets? available/u;
 const LIST_ITEM = /^(?:[-*]|\d+[.)])\s+/u;
 // A line that starts a block, whatever is above it.
-const STARTS = /^(?:[●•⏺※↳∷✻✽✶✢·*❯›⎿└├│┌┃╹▄▀]|-\s|\d+[.)]\s|#{1,6}\s)/u;
+const STARTS = /^(?:[●•⏺※↳∷✻✽✶✢·*❯›⎿└├│┌┃╹▄▀■]|-\s|\d+[.)]\s|#{1,6}\s)/u;
 // The output of a tool, which makes the block above it that tool's.
 const OUTPUT = /^[⎿└]/u;
 // A command in Codex, whose further lines start with a "│". Under a message that
@@ -31,7 +33,7 @@ const isToolPart = (text, next) =>
   OUTPUT.test(next) || (next.startsWith('│') && COMMAND_RUN.test(text));
 const NOISE = [
   // Tables, boxes, tool calls and headings.
-  /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣⎿∷→←$✱⚙%~#]/u,
+  /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣■⎿∷→←$✱⚙%~#]/u,
   // "✻ Churned for 13s", "✽ Lollygagging… (2m)".
   /^[^\p{Letter}\p{Number}\s]\s+\p{Uppercase_Letter}[\p{Letter}\p{Mark}'-]+(?:…| for \d)/u,
   /^(?:[●•⏺]\s+)?(?:Cogitated|Thought|Worked) for \d/u,
@@ -40,6 +42,7 @@ const NOISE = [
   /^[●•⏺]\s.*\d (?:files?|patterns?|shell commands?)…?(?: · .*)?$/u,
   /^[●•⏺]\s+(?:Added|Deleted|Edited)\b.*\(\+\d+ -\d+\)/u,
   /esc to interrupt/u,
+  RESETS_HINT,
   /How is Claude doing this session/u,
   // "● Bash(git status)".
   /^[●•⏺]\s+\w+\(/u,
@@ -93,7 +96,7 @@ export const linesOf = (rows) => {
 
 // Where the input box and what is under it start, or null without one: a
 // dialog is up instead.
-const inputStart = (lines) => {
+export const inputStart = (lines) => {
   const last = lines.findLastIndex(Boolean);
   // Claude Code's is between two rules, however much is typed in it.
   const closing = lines.findLastIndex((line) => RULE.test(line));
@@ -122,6 +125,31 @@ const inputStart = (lines) => {
   return box;
 };
 
+// Whether the input box is OpenCode's.
+export const isBoxed = (line) => BOX.test(line);
+
+// OpenCode's notice that a limit or an empty balance stopped it, in a side box
+// like the person's messages, at the end of `lines` (above the input box): where
+// it starts and what it says. Null without one.
+const NOTICE =
+  /^(?:[^.]{0,80} )?(?:balance is empty|is out of balance|limit reached|limit used up) .*\bSwitch (?:model|to an? [\w ]+ model) with .+ to continue\./u;
+// Under it there is only the line that ends the answer.
+const BELOW_NOTICE = 2;
+const BOX_SPACE = /^\s*┃$/u;
+export const noticeIn = (lines) => {
+  const end = lines.findLastIndex((line) => BOX.test(line));
+  if (lines.slice(end + 1).filter(Boolean).length > BELOW_NOTICE) return null;
+  let text = '';
+  for (let at = end; at >= 0 && BOX.test(lines[at]); at -= 1) {
+    text = `${lines[at].replace(BOX_EDGE, '')} ${text}`.trim();
+    if (NOTICE.test(text)) {
+      // With the box's own space above it.
+      return { start: BOX_SPACE.test(lines[at - 1]) ? at - 1 : at, text };
+    }
+  }
+  return null;
+};
+
 const kindOf = (text, next) => {
   if (RECAP.test(text)) return 'recap';
   if (INPUT.test(text) || BOX.test(text)) return 'person';
@@ -133,7 +161,7 @@ const kindOf = (text, next) => {
 };
 
 // The lines as blocks: paragraphs, list items, messages and the rest.
-const blocksOf = (lines) => {
+export const blocksOf = (lines) => {
   const blocks = [];
   let isOpen = false;
   for (const line of lines) {
@@ -242,8 +270,8 @@ const fromQuestion = (lines) => {
 const fromWorking = (turn) =>
   saidBy(lastOf(turn, 'message') ?? lastOf(turn, 'recap'));
 
-// A command of Claude Code's own ("❯ /usage") doesn't set the agent going.
-const COMMAND = /^❯\s+\//u;
+// A command of the program's own ("❯ /usage") doesn't set the agent going.
+export const COMMAND = /^[❯›]\s+\//u;
 
 // What can still come after a question to the person ("Let me know."), in
 // paragraphs.
@@ -287,56 +315,10 @@ const fromFinished = (blocks) => {
   );
 };
 
-// Claude Code's notice that the account is out of usage, and what it then says
-// of going on by itself.
-const LIMIT =
-  /^⎿\s+You(?:'ve hit your .*limit|'re out of (?:extra usage|usage credits)) · resets (?<resets>[^(]+?)(?: \((?<zone>[^)]+)|$)/u;
-const GOES_ON = /^∷ .*(?:continu\w* automatically|automatic continue)/iu;
-const RESUMES = /set to continue automatically/iu;
-const IS_RESET = /limit reset ·|available again/iu;
-// Claude Code's own question can come after the notice.
-const SURVEY = /How is Claude doing this session/u;
-const goesOn = ({ kind, text }) =>
-  (MESSAGE.test(text) && !SURVEY.test(text)) ||
-  IS_RESET.test(text) ||
-  (kind === 'person' && !COMMAND.test(text));
-
-// A narrow screen can break a line right before a "·", which then doesn't start
-// a block.
-const DOT = /^\s*· /u;
-const joinDots = (lines) => {
-  const joined = [];
-  for (const line of lines) {
-    const isRest = joined.at(-1) && DOT.test(line);
-    joined.push(isRest ? `${joined.pop()} ${line.trim()}` : line);
-  }
-  return joined;
-};
-
-// Whether a usage limit stopped the agent: `resets`, when it is over in Claude
-// Code's words, `zone`, the time zone it names, and `resumes`, whether it then
-// goes on by itself. Null when it went on after the notice.
-export const limitIn = (lines, status) => {
-  const start = status === 'working' ? null : inputStart(lines);
-  if (start === null) return null;
-  const blocks = blocksOf(joinDots(lines.slice(0, start)));
-  const at = blocks.findLastIndex(({ text }) => LIMIT.test(text));
-  if (at === -1) return null;
-  const after = blocks.slice(at + 1);
-  if (after.some((block) => goesOn(block))) return null;
-  const last = after.findLast(({ text }) => GOES_ON.test(text));
-  const { resets, zone = null } = LIMIT.exec(blocks[at].text).groups;
-  return {
-    resets,
-    resumes: Boolean(last) && RESUMES.test(last.text),
-    zone,
-  };
-};
-
 // OpenCode's sidebar, in a wide window, is beside its messages; its input box is
 // as wide as them.
 const BOX_BOTTOM = /^\s*╹▀{60,}/u;
-const withoutSidebar = (lines) => {
+export const withoutSidebar = (lines) => {
   const bottom = lines.findLast((line) => BOX_BOTTOM.test(line));
   if (!bottom) return lines;
   const [{ length }] = BOX_BOTTOM.exec(bottom);
@@ -346,7 +328,9 @@ const withoutSidebar = (lines) => {
 export const summaryOf = (screen, status) => {
   const lines = withoutSidebar(screen);
   const start = inputStart(lines);
-  const blocks = blocksOf(start === null ? lines : lines.slice(0, start));
+  const above = start === null ? lines : lines.slice(0, start);
+  // A notice isn't what the person said.
+  const blocks = blocksOf(above.slice(0, noticeIn(above)?.start));
   if (status === 'working') return fromWorking(turnOf(blocks));
   const boxed =
     status === 'blocked'

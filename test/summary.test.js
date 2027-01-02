@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import { createMessages } from '../mods/flock/messages.js';
-import { limitIn, linesOf, startOf, summaryOf } from '../mods/flock/summary.js';
+import { limitIn } from '../mods/flock/stops.js';
+import { linesOf, startOf, summaryOf } from '../mods/flock/summary.js';
 
 const RULE = '─'.repeat(60);
 const INPUT = [
