@@ -4,6 +4,7 @@
 import {
   blocksOf,
   COMMAND,
+  FOOTER,
   inputStart,
   isBoxed,
   MESSAGE,
@@ -40,8 +41,9 @@ const DAY_ONLY = /^[A-Z][a-z]{2} \d{1,2}$/u;
 const OPENCODE_LIMIT =
   /^(?:Error: .*\b(?:spend|usage) limit|You've used today's free messages\.)/u;
 const OPENCODE_ERROR = /^Error: /u;
-// "Build · Model · 23.1s", under each of its answers.
-const FOOTER = /^\S.* · .*\d(?:[smh]|ms|tok\/s)$/u;
+// The line that ends an answer, without a time when it failed at once.
+const SHORT_FOOTER = /^\p{Uppercase_Letter}[^·]* · [^·]+$/u;
+const endsAnswer = (text) => FOOTER.test(text) || SHORT_FOOTER.test(text);
 
 const goesOn = ({ kind, text }) =>
   (MESSAGE.test(text) && !SURVEY.test(text) && !RESETS_HINT.test(text)) ||
@@ -85,7 +87,7 @@ const lastStop = (blocks, pattern) => {
 const lastOfOpenCode = (lines) => {
   const blocks = blocksOf(lines);
   const end = blocks.at(-1);
-  const last = end && FOOTER.test(end.text) ? blocks.at(-2) : end;
+  const last = end && endsAnswer(end.text) ? blocks.at(-2) : end;
   return last && last.kind !== 'person' ? last.text : '';
 };
 

@@ -169,6 +169,14 @@ describe("OpenCode's usage limit", () => {
     );
   });
 
+  test("isn't one the person pasted and got an answer to", () => {
+    const pasted = notice(GO, [`Resets 2:54 AM today. ${keepGoing}`]);
+    const answer = 'It means that the plan is used up.';
+    const screen = openCode(...pasted, '', `     ${answer}`);
+    assert.equal(limitIn(screen, IDLE), null);
+    assert.equal(summaryOf(screen, IDLE).text, answer);
+  });
+
   test('right under what the person said', () => {
     const own = ['  ┃  Fix it all', '  ┃'];
     const screen = openCode(
@@ -210,6 +218,19 @@ describe('an error that cut the agent off', () => {
       isCutOff(openCode(OVER, '', FOOTER, '', '     Done now.'), IDLE),
       false,
     );
+  });
+
+  test('is seen above a line that tells the speed too, or no time', () => {
+    for (const footer of [
+      `${FOOTER} · 195.6 tok/s`,
+      '     Build · Some Model · 1m 47s',
+      '     Build · Some Model',
+    ]) {
+      const screen = openCode(OVER).map((line) =>
+        line === FOOTER ? footer : line,
+      );
+      assert.equal(isCutOff(screen, IDLE), true);
+    }
   });
 
   test("isn't one the person made, or one only spoken of", () => {

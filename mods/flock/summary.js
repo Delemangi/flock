@@ -31,6 +31,10 @@ const OUTPUT = /^[⎿└]/u;
 const COMMAND_RUN = /^•\s+(?:Ran|Running|You ran) /u;
 const isToolPart = (text, next) =>
   OUTPUT.test(next) || (next.startsWith('│') && COMMAND_RUN.test(text));
+// Under each of OpenCode's answers: "Build · Model · 1m 47s · 193.4 tok/s", the
+// speed only when it is switched on.
+export const FOOTER =
+  /^\p{Uppercase_Letter}[^·]* · [^·]+ · \d[\d.]*(?:[hms]|ms)(?: \d+[ms])?(?: · .*)?$/u;
 const NOISE = [
   // Tables, boxes, tool calls and headings.
   /^[─━│┃┌┐└┘├┤┬┴┼╭╮╰╯║╔╚╠═╹▀▄█▌▐░▣■⎿∷→←$✱⚙%~#]/u,
@@ -47,7 +51,7 @@ const NOISE = [
   // "● Bash(git status)".
   /^[●•⏺]\s+\w+\(/u,
   /^[^●•⏺].*…(?:\s*\([^)]*\))?$/u,
-  // OpenCode's "Build · Model · 1m 47s · 193.4 tok/s".
+  FOOTER,
   /\btok\/s$/u,
 ];
 // A scrollbar or a box's edge beside the text.
@@ -133,12 +137,15 @@ export const isBoxed = (line) => BOX.test(line);
 // it starts and what it says. Null without one.
 const NOTICE =
   /^(?:[^.]{0,80} )?(?:balance is empty|is out of balance|limit reached|limit used up) .*\bSwitch (?:model|to an? [\w ]+ model) with .+ to continue\./u;
-// Under it there is only the line that ends the answer.
-const BELOW_NOTICE = 2;
 const BOX_SPACE = /^\s*┃$/u;
 export const noticeIn = (lines) => {
   const end = lines.findLastIndex((line) => BOX.test(line));
-  if (lines.slice(end + 1).filter(Boolean).length > BELOW_NOTICE) return null;
+  // Under it there is only the line that ends the answer, not an answer too.
+  const below = lines
+    .slice(end + 1)
+    .join('\n')
+    .trim();
+  if (below.split(BLANK_LINES).length > 1) return null;
   let text = '';
   for (let at = end; at >= 0 && BOX.test(lines[at]); at -= 1) {
     text = `${lines[at].replace(BOX_EDGE, '')} ${text}`.trim();
