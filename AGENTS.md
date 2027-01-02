@@ -14,6 +14,8 @@ Agents pane. Read `README.md` for its behavior.
 - `actions.js`: runs those changes on the shown layout, cloning Herdr's own
   layouts first.
 - `summary.js`: what an agent last said, from the lines on its screen. Pure.
+- `stops.js`: the usage limit or error that stopped an agent, from the same
+  lines. Pure.
 - `messages.js`: which screens to read when, and what they said. Pure: it gets
   Herdr's `terminalRows` from `main.js`.
 - `limit.js`: when an agent stopped by a usage limit can go on. Pure.
@@ -41,8 +43,8 @@ Agents pane. Read `README.md` for its behavior.
 
 ## Rules
 
-- Keep `model.js`, `layout.js`, `color.js`, `summary.js`, `messages.js` and
-  `limit.js`, `zones.js` free of Herdr imports so the Node tests can load them.
+- Keep `model.js`, `layout.js`, `color.js`, `summary.js`, `stops.js`,
+  `messages.js`, `limit.js` and `zones.js` free of Herdr imports so the Node tests can load them.
 - Never append opacity digits to a theme color: a theme can give one that
   already has an opacity. Use `withAlpha`.
 - Flock only reads what Herdr gives every mod and runs Herdr's own commands;

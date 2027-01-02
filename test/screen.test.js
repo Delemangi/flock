@@ -24,6 +24,7 @@ const NEEDING = /!/u;
 const FOCUS = 'agent.focus';
 const NEXT = 'flock.next';
 const ASKING = /\?/u;
+const CUT = /cut off/u;
 const ONE_ASKING = /1 \?/u;
 const ONE_NEEDING = /1 !/u;
 const NO_AGENTS = /No agents yet/u;
@@ -263,6 +264,34 @@ describe('an agent whose usage limit is over', () => {
     assert.deepEqual(agentsIn(view), ['a-c']);
     assert.deepEqual(view.result.freed, []);
   });
+});
+
+test('one cut off by an error says so, and next goes to it first', () => {
+  const rule = '─'.repeat(60);
+  const screenOf = (...lines) =>
+    ['❯ Go on', '', ...lines, '', rule, '❯ ', rule].map((l) => lineOf(l));
+  herdr.agents = ['long', 'asks', 'cut'].map((address, i) =>
+    agent(address, { since: START - (30 - i) * MINUTE, status: 'done' }),
+  );
+  herdr.screens = {
+    asks: screenOf('● It is ready. Shall I merge it?'),
+    cut: screenOf(
+      '● Shall I look at the tests first?',
+      '',
+      '∷ API Error: Connection lost mid-response. The response above may be incomplete.',
+    ),
+    long: screenOf('● It is live and well.'),
+  };
+  const view = open();
+  const before = rowsOf(view);
+  for (let i = 0; i < 3; i += 1) view.messages.tick(Date.now());
+  view.render();
+  assert.deepEqual(view.result.finished, ['cut', 'asks', 'long']);
+  assert.deepEqual(rowsOf(view), before);
+  assert.match(textOfRow(view, 'a-cut'), CUT);
+  assert.doesNotMatch(textOfRow(view, 'a-cut'), ASKING);
+  click(view.render(), 'flock-needing');
+  assert.deepEqual(herdr.ran, [[FOCUS, { terminal: 'cut' }]]);
 });
 
 test("putting an agent away doesn't go to its helper", async () => {

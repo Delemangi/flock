@@ -25,7 +25,7 @@ import {
 import { agentRow } from './agent-row.js';
 import { withAlpha } from './color.js';
 import { chips, toggleStatus } from './filters.js';
-import { freeAt, limitNote } from './limit.js';
+import { CUT_OFF, freeAt, limitNote } from './limit.js';
 import {
   FOLD_KEY,
   forgetViewMenu,
@@ -178,12 +178,13 @@ export default class Flock extends View {
   }
 
   // Whether an agent stopped with a question; one out of usage can't take the
-  // answer.
+  // answer, and one cut off hadn't finished asking.
   asks({ address, status }) {
     return (
       ['done', 'idle'].includes(status) &&
       this.messages.of(address)?.isQuestion === true &&
-      !this.messages.limitOf(address)
+      !this.messages.limitOf(address) &&
+      !this.messages.isCut(address)
     );
   }
 
@@ -459,6 +460,15 @@ export default class Flock extends View {
     cx.spawn(listen);
   }
 
+  // Whether an error cut an agent off; a usage limit says more.
+  isCut({ address, status }) {
+    return (
+      ['done', 'idle'].includes(status) &&
+      this.messages.isCut(address) &&
+      !this.messages.limitOf(address)
+    );
+  }
+
   // A search shows every match, in folded groups too.
   isFolded(id) {
     return !this.search.query && this.folded.has(id);
@@ -500,11 +510,6 @@ export default class Flock extends View {
     this.see(current);
     const target = nextToSee(this.result, current, this.visited);
     if (target) this.jumpTo(target);
-  }
-
-  // What a row says of the usage limit that stopped its agent, if one did.
-  limitOf({ agent, since }, now) {
-    return limitNote(this.stoppedBy(agent), { now, since: since ?? now });
   }
 
   // A finished helper without a pane turns idle once looked at, as Herdr does
@@ -638,6 +643,7 @@ export default class Flock extends View {
           this.branches.get(a.pane),
           this.messages.of(a.address)?.text,
           this.messages.limitOf(a.address) && 'usage limit',
+          this.isCut(a) && CUT_OFF.short,
           this.asks(a) && 'question',
         ]
           .filter(Boolean)
@@ -645,6 +651,7 @@ export default class Flock extends View {
       agents: list,
       asksOf: (a) => this.asks(a),
       away,
+      cutOf: (a) => this.isCut(a),
       freeOf: (a) => this.freeOf(a, now),
       held: this.held,
       now,
@@ -804,6 +811,14 @@ export default class Flock extends View {
       Boolean(appWindow()?.active) &&
       isFreed(this.freeOf(agent, now), next.viewed);
     return isLooked ? { ...next, viewed: now } : next;
+  }
+
+  // What a row says of the usage limit or the error that stopped its agent, if
+  // one did.
+  stopOf({ agent, since }, now) {
+    return this.isCut(agent)
+      ? CUT_OFF
+      : limitNote(this.stoppedBy(agent), { now, since: since ?? now });
   }
 
   // The usage limit that stopped an agent, or null.

@@ -603,6 +603,7 @@ const toRows = ({
   aboutOf,
   agents,
   asksOf,
+  cutOf = () => false,
   freeOf,
   held,
   on,
@@ -638,6 +639,8 @@ const toRows = ({
       agent,
       // It stopped with a question the person hasn't answered.
       asks: asking.has(agent.address),
+      // An error cut it off.
+      cut: cutOf(agent),
       // Its usage limit is over, and the person hasn't been to it since.
       freed: isFreed(freeOf(agent), viewedOf(agent)),
       // Still grouped as finished, though looked at.
@@ -770,11 +773,11 @@ const askingHelpers = (all, away) =>
 //   then stays in place as long as any idle one; `held`: the one just looked
 //   at, which stays under Done until the person goes on; `aboutOf`: what else a
 //   search looks through; `asksOf`: whether an agent's last words were a
-//   question);
+//   question; `cutOf`: whether an error cut it off);
 //   needing: every address that needs the person, in the order drawn without
 //   filters; finished: the finished agents not looked at yet, and the helpers
-//   among them that ask something (askingHelpers), those that ask before the
-//   others, each the longest waiting first; freed: the idle ones whose usage
+//   among them that ask something (askingHelpers), those cut off first, then
+//   those that ask, each the longest waiting first; freed: the idle ones whose usage
 //   limit is over and not looked at since (`freeOf`: since when one can go on, or null), the longest
 //   waiting first; away: the rows put away with their tab; counts / machines:
 //   what the filter chips offer; hidden: rows filtered out.
@@ -783,6 +786,7 @@ export const arrange = ({
   agents = [],
   asksOf = () => false,
   away = new Set(),
+  cutOf,
   freeOf = () => null,
   held = null,
   now = Date.now(),
@@ -807,6 +811,7 @@ export const arrange = ({
     aboutOf,
     agents,
     asksOf,
+    cutOf,
     freeOf,
     held,
     on,
@@ -853,7 +858,10 @@ export const arrange = ({
     finished: [...rows, ...askingHelpers(all, away)]
       .filter((row) => row.agent.status === 'done')
       .toSorted(
-        (x, y) => Number(y.asks) - Number(x.asks) || -COMPARE.recent(x, y),
+        (x, y) =>
+          Number(y.cut === true) - Number(x.cut === true) ||
+          Number(y.asks) - Number(x.asks) ||
+          -COMPARE.recent(x, y),
       )
       .map((row) => row.agent.address),
     freed: rows
